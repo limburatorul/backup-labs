@@ -29,6 +29,7 @@ public sealed class Job
     public bool SmartKeep { get; set; } = true;
     public int Keep { get; set; } = 30;
     public DateTime? LastRun { get; set; }
+    public DateTime? LastAttempt { get; set; }        // the end of the last run, failed ones too; LastRun (the schedule's) moves only on success
     public string LastResult { get; set; } = "";
 
     // runtime only
@@ -41,7 +42,7 @@ public sealed class Job
     public string? PlainPassword() => Password == "" ? null : Crypto.Unprotect(Password);
 
     public SharedJob Shared() => new(Id, Name, Sources, Destination, Format.ToLowerInvariant(),
-        LastRun?.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ"),
+        (LastAttempt ?? LastRun)?.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ"),
         LastRun == null && LastResult == "" ? null : LastResult.StartsWith("Failed") ? "failed" : LastResult.StartsWith("Cancelled") ? "cancelled" : "ok");
 
     public RunOptions Options() => new(Sources, Destination)
@@ -117,6 +118,13 @@ static class Store
         }
         s.TimedSchedules = true;
         return s;
+    }
+
+    /// The settings as saved, read without changing anything (another process may be the app): null while it is being written.
+    public static AppSettings? Peek()
+    {
+        try { return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath)); }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return null; }
     }
 
     public static void Save(AppSettings s)

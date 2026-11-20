@@ -22,6 +22,8 @@ static class Program
         if (args.Length == 2 && args[0] == "--elevated-clone") return Elevated.RunClone(args[1]);
 
         var instance = @"Local\limburatorul.BackupLabs" + (Ecosystem.TestRoot == null ? "" : ".Test");
+        var runAt = Array.IndexOf(args, "--run");
+        if (runAt >= 0 && runAt + 1 < args.Length) return Headless.Run(args[runAt + 1], instance);
         using var mutex = new Mutex(true, instance, out bool first);
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, instance + ".Show");
         // folders and files to back up, from File Labs' "Back up with Backup Labs" or any command line
@@ -140,4 +142,42 @@ static class Elevated
         File.WriteAllText(FileFor(id, "result"), JsonSerializer.Serialize(outcome));
         return 0;
     }
+}
+
+/// `BackupLabs.exe --run <job name or id>`: Cron Labs, a script or Task Scheduler runs one job and gets its result.
+/// The job runs in the app (started in the tray if it isn't running), the same as "Back up now", so the window,
+/// the schedule and open-file backups stay in one place. This process waits for it and prints the result.
+/// Exit code: 0 done, 1 done with skipped files, 2 failed, cancelled, or no such job.
+static class Headless
+{
+    public static int Run(string name, string instance)
+    {
+        if (Find(name) is not Job job)
+        {
+            Console.Error.WriteLine($"No Backup Labs job is called \"{name}\". Jobs: {string.Join(", ", Store.Peek()?.Jobs.Select(j => j.Name) ?? [])}");
+            return 2;
+        }
+        var before = job.LastAttempt;
+        if (!Mutex.TryOpenExisting(instance, out var running))
+        {
+            // through the shell: the app must not inherit this process's output, or whoever reads it (Cron Labs) waits for the app to close
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--tray") { UseShellExecute = true });
+            for (var i = 0; i < 60 && !Mutex.TryOpenExisting(instance, out running); i++) Thread.Sleep(500);
+            if (running == null) { Console.Error.WriteLine("Backup Labs did not start."); return 2; }
+        }
+        running.Dispose();
+        Store.Leave(new[] { "run:" + job.Id });
+        using (var show = EventWaitHandle.OpenExisting(instance + ".Show")) show.Set();
+        Console.WriteLine($"{job.Name}: started");
+        while (true) // ponytail: reads the settings every 2 s; the app saves them when the run ends
+        {
+            Thread.Sleep(2000);
+            if (Find(job.Id) is not Job now || now.LastAttempt == before) continue;
+            Console.WriteLine($"{now.Name}: {now.LastResult}");
+            return now.LastResult.StartsWith("Failed") || now.LastResult.StartsWith("Cancelled") ? 2 : now.LastResult.Contains("skipped") ? 1 : 0;
+        }
+    }
+
+    static Job? Find(string name) => Store.Peek()?.Jobs.FirstOrDefault(j => j.Id == name)
+        ?? Store.Peek()?.Jobs.FirstOrDefault(j => j.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
 }

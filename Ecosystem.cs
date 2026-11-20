@@ -53,6 +53,7 @@ static class Ecosystem
                     ["job-from"] = new[] { "--job-from", "{file}" },
                     ["back-up"] = new[] { "{path}" },           // a new job with that folder or file, waiting for a destination
                     ["show-job"] = new[] { "--show-job", "{id}" }, // the window, on that job (ids from data\backuplabs.jobs.json)
+                    ["run"] = new[] { "--run", "{id}" },         // back up now and wait: exit 0 done, 1 some files skipped, 2 failed (Cron Labs)
                 },
             }, new JsonSerializerOptions { WriteIndented = true }));
             File.Move(file + ".tmp", file, true);

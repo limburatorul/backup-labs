@@ -85,7 +85,12 @@ public partial class MainWindow : Window
         timer.Tick += (_, _) => { Pump(); Refresh(); };
         timer.Start();
         StartUpdateChecks();
-        ThreadPool.RegisterWaitForSingleObject(show, (_, _) => Dispatcher.Invoke(() => { ShowWindow(); NewJobFor(Store.Take()); }), null, -1, false);
+        ThreadPool.RegisterWaitForSingleObject(show, (_, _) => Dispatcher.Invoke(() =>
+        {
+            var items = Store.Take();
+            if (!items.All(i => i.StartsWith("run:")) || items.Length == 0) ShowWindow(); // a run from the command line stays in the tray
+            NewJobFor(items);
+        }), null, -1, false);
         SourceInitialized += (_, _) => Glass(this);
         Closing += (_, e) => { if (!exiting) { e.Cancel = true; Hide(); } };
         // a window handle even while hidden in the tray, to hear about drives being plugged in
@@ -251,6 +256,9 @@ public partial class MainWindow : Window
     {
         var list = items.ToList();
         foreach (var spec in list.Where(l => l.StartsWith('{')).Select(Ecosystem.ReadSpec).OfType<JobSpec>()) JobFrom(spec);
+        // "run:<id>": back it up now (BackupLabs.exe --run, see Headless in Program.cs)
+        foreach (var r in list.Where(l => l.StartsWith("run:")))
+            if (app.Jobs.FirstOrDefault(x => x.Id == r[4..]) is Job rj) RunRequested(rj);
         // "job:<id>": that job on screen, as it is
         if (list.LastOrDefault(l => l.StartsWith("job:")) is string ask && app.Jobs.FirstOrDefault(x => x.Id == ask[4..]) is Job asked)
         {
@@ -550,6 +558,25 @@ public partial class MainWindow : Window
         return Schedule.Next(j.IntervalHours, j.At, j.Day, j.LastRun, j.Since) is DateTime next && DateTime.Now >= next;
     }
 
+    /// A run asked for from outside: queued like "Back up now", or, when it cannot run now, a failed result at once,
+    /// so whoever asked is not left waiting (a drive that isn't connected, no destination).
+    void RunRequested(Job j)
+    {
+        var why = Problem(j) ?? (j.OnDriveConnected && !Drives.Present(j) ? "the backup drive isn't connected" : null);
+        if (why != null)
+        {
+            j.LastAttempt = DateTime.Now;
+            j.LastResult = "Failed: " + why;
+            Store.Log($"{j.Name}: backup asked for from the command line, not run: {why}");
+            Save();
+            Refresh();
+            return;
+        }
+        j.Requested = true;
+        j.RetryAfter = default;
+        Pump();
+    }
+
     void Pump()
     {
         if (cts != null) return;
@@ -706,6 +733,7 @@ public partial class MainWindow : Window
             fullDrive = null;
             tray.ShowBalloonTip(5000, $"{j.Name}: backup failed", e.Message + " Retrying in 30 minutes.", Forms.ToolTipIcon.Error);
         }
+        j.LastAttempt = DateTime.Now;
         Save();
         EndJob();
         Pump(); // another job may have come due meanwhile
