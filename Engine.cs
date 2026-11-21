@@ -277,6 +277,60 @@ public static class Engine
         return File.Exists(path) ? null : "no such file";
     }
 
+    public sealed record VerifyResult(string Snapshot, int Files, long Bytes, List<string> Bad);
+
+    /// Reads a backup through: every file of an archive against the CRC the archive recorded for it (encrypted ones
+    /// decrypted on the way), every file of a folder backup to its end. What cannot be read whole is listed in Bad.
+    public static VerifyResult Verify(string snapshot, string? password, CancellationToken ct)
+    {
+        var bad = new List<string>();
+        int files = 0;
+        long bytes = 0;
+        var buffer = new byte[1 << 16];
+        if (IsArchive(snapshot))
+        {
+            using var zip = OpenArchive(snapshot, password);
+            foreach (var e in zip.Entries)
+            {
+                if (e.FullName.EndsWith('/')) continue;
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    using var s = e.Open();
+                    uint crc = 0xFFFFFFFF;
+                    long length = 0;
+                    for (int n; (n = s.Read(buffer, 0, buffer.Length)) > 0; length += n)
+                        for (var i = 0; i < n; i++) crc = Crc[(crc ^ buffer[i]) & 0xFF] ^ (crc >> 8);
+                    if (length != e.Length || ~crc != e.Crc32) bad.Add($"{e.FullName}: damaged (its contents do not match what was backed up)");
+                }
+                catch (Exception x) when (x is InvalidDataException or IOException or System.Security.Cryptography.CryptographicException) { bad.Add($"{e.FullName}: {x.Message}"); }
+                files++;
+                bytes += e.Length;
+            }
+        }
+        else
+            foreach (var f in Directory.EnumerateFiles(snapshot, "*", SearchOption.AllDirectories))
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    using var s = File.OpenRead(f);
+                    while (s.Read(buffer, 0, buffer.Length) > 0) { }
+                    bytes += s.Length;
+                }
+                catch (Exception x) when (x is IOException or UnauthorizedAccessException) { bad.Add($"{Path.GetRelativePath(snapshot, f)}: {x.Message}"); }
+                files++;
+            }
+        return new VerifyResult(snapshot, files, bytes, bad);
+    }
+
+    static readonly uint[] Crc = Enumerable.Range(0, 256).Select(n =>
+    {
+        var c = (uint)n;
+        for (var k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1;
+        return c;
+    }).ToArray();
+
     /// Opens the archive and lets it go: throws what restoring it would (not a backup, wrong password), before any file is written.
     public static void Probe(string archive, string? password) => OpenArchive(archive, password).Dispose();
 

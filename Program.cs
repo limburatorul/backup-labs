@@ -22,6 +22,8 @@ static class Program
         if (args.Length == 2 && args[0] == "--elevated-clone") return Elevated.RunClone(args[1]);
 
         var instance = @"Local\limburatorul.BackupLabs" + (Ecosystem.TestRoot == null ? "" : ".Test");
+        var verifyAt = Array.IndexOf(args, "--verify");
+        if (verifyAt >= 0 && verifyAt + 1 < args.Length) return Headless.Verify(args[verifyAt + 1]);
         var runAt = Array.IndexOf(args, "--run");
         if (runAt >= 0 && runAt + 1 < args.Length) return Headless.Run(args[runAt + 1], instance);
         using var mutex = new Mutex(true, instance, out bool first);
@@ -173,8 +175,30 @@ static class Headless
         {
             Thread.Sleep(2000);
             if (Find(job.Id) is not Job now || now.LastAttempt == before) continue;
-            Console.WriteLine($"{now.Name}: {now.LastResult}");
+            Console.WriteLine($"{now.Name}: {now.LastResult.Replace("→", "->")}"); // plain ASCII: a reader may use the console code page
             return now.LastResult.StartsWith("Failed") || now.LastResult.StartsWith("Cancelled") ? 2 : now.LastResult.Contains("skipped") ? 1 : 0;
+        }
+    }
+
+    /// `BackupLabs.exe --verify <job>`: reads the job's newest backup through, here, without the window. Exit code: 0 whole,
+    /// 2 damaged, missing, or no such job.
+    public static int Verify(string name)
+    {
+        if (Find(name) is not Job job) { Console.Error.WriteLine($"No Backup Labs job is called \"{name}\"."); return 2; }
+        Drives.Present(job); // a USB drive may be back under another letter
+        if (Engine.Snapshots(job.Destination).LastOrDefault() is not string newest) { Console.Error.WriteLine($"{job.Name}: no backup in {job.Destination} yet."); return 2; }
+        try
+        {
+            var r = Engine.Verify(newest, job.Format == "Encrypted" ? job.PlainPassword() : null, CancellationToken.None);
+            Console.WriteLine($"{job.Name}: {Path.GetFileName(newest)}, {r.Files:N0} files, {Engine.Size(r.Bytes)}: " + (r.Bad.Count == 0 ? "all readable and whole" : $"{r.Bad.Count} damaged"));
+            foreach (var b in r.Bad.Take(50)) Console.WriteLine("  " + b);
+            Store.Log($"{job.Name}: verified {Path.GetFileName(newest)}: " + (r.Bad.Count == 0 ? "whole" : $"{r.Bad.Count} damaged"));
+            return r.Bad.Count == 0 ? 0 : 2;
+        }
+        catch (Exception e) when (e is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        {
+            Console.Error.WriteLine($"{job.Name}: {Path.GetFileName(newest)} cannot be read: {e.Message}");
+            return 2;
         }
     }
 
