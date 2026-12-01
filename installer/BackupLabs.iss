@@ -72,8 +72,9 @@ Root: HKA; Subkey: "Software\Classes\BackupLabs.Backup\shell\open\command"; Valu
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent runasoriginaluser
-; an update from inside the app is silent: start the new version again, as the user, not elevated
-Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: WizardSilent
+; an update from inside the app or from Launchpad is silent: start the new version again, as the user, not elevated. Through
+; explorer.exe, because runasoriginaluser alone only works when Setup asked for UAC itself, and Launchpad's elevated copy doesn't.
+Filename: "{win}\explorer.exe"; Parameters: """{app}\{#AppExe}"""; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [Code]
 const

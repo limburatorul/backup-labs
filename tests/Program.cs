@@ -580,6 +580,19 @@ if (system != null)
     Check(Store.Load().Jobs[0].Exclude.Contains(art[0]), "done once: the same path added back by hand later stays");
 }
 
+// ---- Net Labs: addresses read as Net Labs reads them, and the folders its settings are written into ----
+{
+    Check(NetLabs.Address("192.168.1.10")?.ToString() == "http://192.168.1.10:3000/" && NetLabs.Address("nas.local:8080")?.ToString() == "http://nas.local:8080/"
+          && NetLabs.Address("https://home.example")?.ToString() == "https://home.example/", "a Net Labs Home address: port 3000 unless one is given, http unless https is written");
+    Check(NetLabs.Address("192.168.1.10/admin") == null && NetLabs.Address("user:pw@192.168.1.10") == null && NetLabs.Address("") == null, "an address with a path, a user or nothing at all is refused");
+    var home = NetLabs.HomeFolder(new Uri("http://192.168.1.10:3000/"));
+    Check(NetLabs.Is(home) && NetLabs.Is(NetLabs.PcFolder) && !NetLabs.Is(NetLabs.HomeRoot) && !NetLabs.Is(Store.DataDir) && !NetLabs.Is(@"C:\Users"),
+          "only Net Labs' own folders count as Net Labs sources");
+    Check(NetLabs.Label(home) == "Net Labs Home at 192.168.1.10_3000" && NetLabs.Label(NetLabs.PcFolder) == "Net Labs on this PC (its settings)" && NetLabs.Label(@"D:\Photos") == @"D:\Photos",
+          "the source list names them by what they hold");
+    Check(Path.GetFileName(NetLabs.HomeFolder(new Uri("http://[fd00::1]:3000/"))) == "[fd00--1]_3000", "an IPv6 address makes a folder name Windows takes");
+}
+
 foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
 Directory.Delete(root, true);
 Console.WriteLine(failures == 0 ? "all passed" : $"{failures} failed");

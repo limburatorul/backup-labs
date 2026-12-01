@@ -62,12 +62,15 @@ public sealed class AppSettings
     public string LastSeenVersion { get; set; } = ""; // for "What's new" after an update
     public bool TimedSchedules { get; set; }          // false in a file from 1.4.0 or older: see Store.Parse
     public bool ShelfArtKept { get; set; }            // false in a file from 1.6.2 or older: see Store.Load
+    public List<HomeLink> Homes { get; set; } = new(); // the Net Labs Home servers jobs back up (NetLabs.cs)
 }
 
 static class Store
 {
     // with the other studio apps' data since 1.6.0; moved from %APPDATA%\BackupLabs on the first start (see DataFolder)
-    public static readonly string DataDir = Ecosystem.DataFolder(Path.Combine(Ecosystem.AppData, "BackupLabs"), Path.Combine(Ecosystem.Root, "Backup Labs"));
+    // Not moved by the Store copy: the website installer moves that data, and a move from inside the package would be virtualized.
+    public static readonly string DataDir = Ecosystem.Packaged ? Path.Combine(Ecosystem.Root, "Backup Labs")
+        : Ecosystem.DataFolder(Path.Combine(Ecosystem.AppData, "BackupLabs"), Path.Combine(Ecosystem.Root, "Backup Labs"));
     static readonly string SettingsPath = Path.Combine(DataDir, "settings.json");
     public static readonly string LogPath = Path.Combine(DataDir, "backup.log");
     static readonly object LogLock = new();

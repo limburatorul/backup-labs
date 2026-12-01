@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Microsoft Store package. msix.ps1 fills ${...} and packs it with dist\app (build.ps1 -SkipInstaller).
+     Every write stays virtualized except what Windows or the sister apps must read for real:
+     - %APPDATA%\ProtagonistLabs: Backup Labs' settings, log and the files the elevated copy talks through, plus the
+       ecosystem card and job list the other studio apps read;
+     - the Run key: "Start with Windows" (the tray that runs scheduled backups), only when the user turns it on.
+     That value and the card name the alias below, not the package folder, which is renamed with every version
+     (Ecosystem.SelfExe). The exclusions exist from Windows 11 on, hence MinVersion 10.0.22000.
+     allowElevation: a job with "open files" (a VSS shadow copy) and a disk clone run in an elevated copy, one UAC
+     prompt each, only when the user set that job up or started that clone. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 uap10 desktop virtualization rescap">
+  <Identity Name="${IDENTITY}" Publisher="${PUBLISHER}" Version="${VERSION}" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>${DISPLAY_NAME}</DisplayName>
+    <PublisherDisplayName>${PUBLISHER_DISPLAY}</PublisherDisplayName>
+    <Description>Scheduled, versioned folder backups.</Description>
+    <Logo>assets\StoreLogo.png</Logo>
+    <virtualization:FileSystemWriteVirtualization>
+      <virtualization:ExcludedDirectories>
+        <virtualization:ExcludedDirectory>$(KnownFolder:RoamingAppData)\ProtagonistLabs</virtualization:ExcludedDirectory>
+      </virtualization:ExcludedDirectories>
+    </virtualization:FileSystemWriteVirtualization>
+    <virtualization:RegistryWriteVirtualization>
+      <virtualization:ExcludedKeys>
+        <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run</virtualization:ExcludedKey>
+      </virtualization:ExcludedKeys>
+    </virtualization:RegistryWriteVirtualization>
+  </Properties>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+    <rescap:Capability Name="allowElevation" />
+  </Capabilities>
+  <Applications>
+    <Application Id="BackupLabs" Executable="BackupLabs.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="${DISPLAY_NAME}" Description="${DISPLAY_NAME}" BackgroundColor="transparent"
+        Square150x150Logo="assets\Square150x150Logo.png" Square44x44Logo="assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="assets\Wide310x150Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- A .bkl backup opens in Backup Labs on a double-click, with the open switch the website installer uses
+             (a bare path would mean "back this up"). -->
+        <uap:Extension Category="windows.fileTypeAssociation" uap10:Parameters="--open &quot;%1&quot;">
+          <uap:FileTypeAssociation Name="bkl">
+            <uap:DisplayName>Backup Labs backup</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.bkl</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <!-- The path Backup Labs leaves in the Run key and in its ecosystem card (Ecosystem.SelfExe). -->
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="BackupLabs.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="BackupLabs.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

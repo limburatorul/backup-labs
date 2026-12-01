@@ -27,6 +27,22 @@ static class Ecosystem
     public static readonly string? TestRoot = Environment.GetEnvironmentVariable("BACKUPLABS_TEST_ROOT") is { Length: > 0 } t ? t : null;
     public static readonly string AppData = TestRoot ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
     public static readonly string Root = Path.Combine(AppData, "ProtagonistLabs");
+
+    /// Running from the Microsoft Store package: the Store updates it, and the path it leaves for Windows and the sister
+    /// apps (Run key, ecosystem card, the elevated copy) is its alias, since the package folder is renamed with every version.
+    public static readonly bool Packaged = GetPackaged();
+    public static readonly string SelfExe = Packaged
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "BackupLabs.exe")
+        : Environment.ProcessPath!;
+
+    static bool GetPackaged()
+    {
+        int length = 0;
+        return GetCurrentPackageFullName(ref length, null) != 15700; // APPMODEL_ERROR_NO_PACKAGE
+    }
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int GetCurrentPackageFullName(ref int length, System.Text.StringBuilder? name);
+
     public const string ShelfJobId = "shelf-saves"; // Shelf's "Back up all saves with Backup Labs"
     public const string StashJobId = "stash-backups"; // Stash's "Backup Labs" line in its Works with
 
@@ -44,7 +60,7 @@ static class Ecosystem
                 ["id"] = "backuplabs",
                 ["name"] = "Backup Labs",
                 ["version"] = version,
-                ["exe"] = Environment.ProcessPath!,
+                ["exe"] = SelfExe,
                 ["edition"] = "free",
                 ["paid"] = false,
                 ["page"] = "https://protagonistlabs.app/backuplabs/",

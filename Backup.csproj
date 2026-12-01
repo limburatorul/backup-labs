@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
@@ -10,7 +10,7 @@
     <RootNamespace>Backup</RootNamespace>
     <AssemblyName>BackupLabs</AssemblyName>
     <!-- the only place a version is written: build.ps1, the installer and the updater all read it -->
-    <Version>1.6.5</Version>
+    <Version>1.7.0</Version>
     <Product>Backup Labs</Product>
     <Company>Protagonist Labs</Company>
     <ApplicationIcon>app.ico</ApplicationIcon>

@@ -20,6 +20,7 @@ static class Program
     {
         if (args.Length == 2 && args[0] == "--elevated-job") return Elevated.Run(args[1]);
         if (args.Length == 2 && args[0] == "--elevated-clone") return Elevated.RunClone(args[1]);
+        if (args.Length == 2 && args[0] == "--elevated-netlabs") return Elevated.RunNetLabs(args[1]);
 
         var instance = @"Local\limburatorul.BackupLabs" + (Ecosystem.TestRoot == null ? "" : ".Test");
         var verifyAt = Array.IndexOf(args, "--verify");
@@ -126,6 +127,14 @@ static class Elevated
         return new Outcome(null, null, false, Clone.Run(request, Store.Log, progress, ct));
     });
 
+    /// Net Labs' settings put back: they live in HKLM, and its service is stopped and started around them. The request
+    /// file holds the path of the restored settings file.
+    public static int RunNetLabs(string id) => Serve(id, "Net Labs restore", (progress, ct) =>
+    {
+        NetLabs.RestorePc(File.ReadAllText(FileFor(id, "request")));
+        return new Outcome(null, null, false);
+    });
+
     static int Serve(string id, string what, Func<Action<double, string>, CancellationToken, Outcome> work)
     {
         using var cts = new CancellationTokenSource();
@@ -163,7 +172,7 @@ static class Headless
         if (!Mutex.TryOpenExisting(instance, out var running))
         {
             // through the shell: the app must not inherit this process's output, or whoever reads it (Cron Labs) waits for the app to close
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--tray") { UseShellExecute = true });
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Ecosystem.SelfExe, "--tray") { UseShellExecute = true });
             for (var i = 0; i < 60 && !Mutex.TryOpenExisting(instance, out running); i++) Thread.Sleep(500);
             if (running == null) { Console.Error.WriteLine("Backup Labs did not start."); return 2; }
         }

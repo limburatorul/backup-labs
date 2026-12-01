@@ -6,3 +6,4 @@ graft/
 tests/vss-result.txt
 tests/*-result.txt
 tests/shadow-*.txt
+store/

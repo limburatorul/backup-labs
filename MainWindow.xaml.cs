@@ -26,7 +26,7 @@ namespace Backup;
 public partial class MainWindow : Window
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunValue = "Backup Labs";
-    static readonly Brush Warning = new SolidColorBrush(Color.FromRgb(0xFF, 0xC4, 0x5C));
+    internal static readonly Brush Warning = new SolidColorBrush(Color.FromRgb(0xFF, 0xC4, 0x5C));
 
     readonly AppSettings app;
     Job job;                        // the one on screen
@@ -369,6 +369,93 @@ public partial class MainWindow : Window
         Refresh();
     }
 
+    void NetLabs_Click(object sender, RoutedEventArgs e)
+    {
+        NetLabsPcItem.IsEnabled = NetLabs.PcInstalled();
+        NetLabsPcItem.Header = NetLabsPcItem.IsEnabled ? "Net Labs on this PC" : "Net Labs on this PC (not installed)";
+        NetLabsButton.ContextMenu.PlacementTarget = NetLabsButton;
+        NetLabsButton.ContextMenu.IsOpen = true;
+    }
+
+    void NetLabsPc_Click(object sender, RoutedEventArgs e)
+    {
+        try { NetLabs.ExportPc(); }
+        catch (Exception x) when (x is InvalidOperationException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            Status.Text = x.Message; Status.Foreground = Warning; return;
+        }
+        AddSources(new[] { NetLabs.PcFolder });
+    }
+
+    async void NetLabsHome_Click(object sender, RoutedEventArgs e)
+    {
+        if (ConnectHome(null, null) is not HomeLink link) return;
+        try { await NetLabs.ExportHome(link); }
+        catch (InvalidOperationException x) { Status.Text = x.Message; Status.Foreground = Warning; return; }
+        AddSources(new[] { NetLabs.HomeFolder(new Uri(link.Address)) });
+    }
+
+    /// The connect dialog; its key replaces one kept for the same address.
+    HomeLink? ConnectHome(string? address, string? why)
+    {
+        var dlg = new HomeDialog(this, address, why);
+        if (dlg.ShowDialog() != true || dlg.Link is not HomeLink link) return null;
+        app.Homes.RemoveAll(h => h.Address == link.Address);
+        app.Homes.Add(link);
+        Save();
+        Store.Log($"Net Labs Home at {new Uri(link.Address).Authority}: connected");
+        return link;
+    }
+
+    /// After a restore to the original places: the Net Labs folders it wrote are sent back where they came from, each
+    /// after asking, since they replace what Net Labs or Net Labs Home has now.
+    async Task PutBackNetLabs(IEnumerable<string> folders)
+    {
+        foreach (var folder in folders.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            string said;
+            try
+            {
+                if (File.Exists(Path.Combine(folder, NetLabs.PcSettings)) && string.Equals(folder.TrimEnd('\\'), NetLabs.PcFolder, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (MessageBox.Show(this, "Put Net Labs' settings from this backup back on this PC? Its rules, lists, switches and other settings are replaced. "
+                            + "Net Labs' service restarts, and Windows asks for administrator permission.", "Net Labs",
+                            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) continue;
+                    var id = Guid.NewGuid().ToString("N");
+                    File.WriteAllText(Elevated.FileFor(id, "request"), Path.Combine(folder, NetLabs.PcSettings));
+                    await Elevate(id, $"--elevated-netlabs {id}", (_, _) => { }, CancellationToken.None,
+                        "Administrator permission was declined, so Net Labs' settings weren't put back.");
+                    said = "Net Labs: settings put back, its service restarted.";
+                }
+                else if (File.Exists(Path.Combine(folder, NetLabs.HomeBackup)))
+                {
+                    var address = File.ReadAllText(Path.Combine(folder, NetLabs.HomeAddress)).Trim();
+                    var authority = new Uri(address).Authority;
+                    if (MessageBox.Show(this, $"Put this backup back on Net Labs Home at {authority}? Its filter lists, custom rules, records, profiles, "
+                            + "devices' names and DHCP settings are replaced with the backup's. Its password and keys stay as they are.", "Net Labs Home",
+                            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) continue;
+                    var link = app.Homes.FirstOrDefault(h => h.Address == address) ?? ConnectHome(address, "Connect to put the backup back on it.");
+                    if (link == null) continue;
+                    try { said = await NetLabs.RestoreHome(link, folder); }
+                    catch (NetLabs.KeyRefused x)
+                    {   // reinstalled since, or the key removed: a new key, and the restore once more
+                        if (ConnectHome(address, x.Message) is not HomeLink again) continue;
+                        said = await NetLabs.RestoreHome(again, folder);
+                    }
+                    said = $"Net Labs Home at {authority}: {said}";
+                }
+                else continue;
+            }
+            catch (Exception x) when (x is InvalidOperationException or IOException or UnauthorizedAccessException or JsonException or UriFormatException)
+            {
+                said = $"{NetLabs.Label(folder)}: not put back: {x.Message}";
+            }
+            Store.Log(said);
+            note = said;
+            Refresh();
+        }
+    }
+
     void Remove_Click(object sender, RoutedEventArgs e)
     {
         foreach (var f in SourceList.SelectedItems.Cast<string>().ToList()) job.Sources.Remove(f);
@@ -542,7 +629,7 @@ public partial class MainWindow : Window
     {
         if (Ecosystem.TestRoot != null) return; // a test copy must not repoint the user's own autostart entry
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
-        if (on) key.SetValue(RunValue, $"\"{Environment.ProcessPath}\" --tray");
+        if (on) key.SetValue(RunValue, $"\"{Ecosystem.SelfExe}\" --tray");
         else key.DeleteValue(RunValue, false);
     }
 
@@ -589,7 +676,7 @@ public partial class MainWindow : Window
         foreach (var w in watchers) w.Dispose();
         watchers.Clear();
         foreach (var j in app.Jobs.Where(j => j.RealTime))
-            foreach (var src in j.Sources.Where(Path.Exists))
+            foreach (var src in j.Sources.Where(s => Path.Exists(s) && !NetLabs.Is(s))) // Net Labs' folders change only as a run writes them
             {
                 // a single file is watched through its folder, by name
                 bool file = File.Exists(src);
@@ -696,6 +783,7 @@ public partial class MainWindow : Window
         if (j == job) note = null;
         try
         {
+            await NetLabs.Refresh(j.Sources, app.Homes);
             var o = j.Options();
             var r = j.OpenFiles ? await RunElevated(j, progress, token) : await Task.Run(() => Engine.Run(o, Store.Log, progress, token));
             j.LastRun = DateTime.Now;
@@ -755,7 +843,7 @@ public partial class MainWindow : Window
         Process process;
         try
         {
-            process = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, args) { UseShellExecute = true, Verb = "runas" })!;
+            process = Process.Start(new ProcessStartInfo(Ecosystem.SelfExe, args) { UseShellExecute = true, Verb = "runas" })!;
         }
         catch (Win32Exception e) when (e.NativeErrorCode == 1223)
         {
@@ -968,6 +1056,7 @@ public partial class MainWindow : Window
                 var to = Engine.RestoreFile(item.V, into, RestorePassword());
                 RestoreStatus.Text = "Restored to " + to;
                 Store.Log($"{(opened == null ? job : opener)?.Name ?? "Opened backup"}: restored {to} from {item.V.Snapshot}");
+                if (into == null && NetLabs.Is(Path.GetDirectoryName(to)!)) await PutBackNetLabs(new[] { Path.GetDirectoryName(to)! });
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
             {
@@ -997,16 +1086,22 @@ public partial class MainWindow : Window
     {
         var progress = StartJob(j, $"{j.Name}: restore of {snap.Name} to {into ?? "original locations"} started");
         var token = cts!.Token;
+        List<string> netLabs = new();
         try
         {
             var r = await Task.Run(() => Engine.Restore(snap.Path, into, password, Store.Log, progress, token));
             note = $"Restored {r.Copied:N0} files ({Size(r.BytesCopied)}), {r.Linked:N0} already up to date"
                  + (r.Failed > 0 ? $", {r.Failed:N0} failed (see Log)" : "");
+            // back in their places, Net Labs' files go on to where they came from (PutBackNetLabs asks first)
+            if (into == null)
+                netLabs = (await Task.Run(() => Engine.Find(new[] { snap.Path }, "netlabs-", password, CancellationToken.None)))
+                    .Select(v => Path.GetDirectoryName(v.OriginalPath)!).Where(NetLabs.Is).ToList();
         }
         catch (OperationCanceledException) { note = "Restore cancelled; files restored so far stay in place"; }
         catch (Exception e) { note = "Restore failed: " + e.Message; Store.Log($"{j.Name}: restore failed: {e}"); }
         Store.Log($"{j.Name}: {note}");
         EndJob();
+        if (netLabs.Count > 0) await PutBackNetLabs(netLabs);
         Pump();
     }
 
@@ -1030,6 +1125,7 @@ public partial class MainWindow : Window
     async Task<string?> CheckForUpdate(bool manual)
     {
         if (updateDialog != null) { updateDialog.Activate(); return null; }
+        if (Ecosystem.Packaged) return manual ? "The Microsoft Store keeps it up to date" : null;
         Updater.Release? release;
         try { release = await Updater.Check(manual); }
         catch (Exception ex) when (Updater.Failed(ex))

@@ -5,7 +5,7 @@ using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
 
 // The Protagonist Labs tray menu (vault: Proiecte/Tray-menu-spec.md); the same file in every WinForms tray app.
-// Follows the Windows app theme, read again each time it opens; hover never changes the text colour, so the
+// Follows the Windows mode (the taskbar's, not the apps'), read again each time it opens; hover never changes the text colour, so the
 // system highlight (light text on light blue) can't come back; rounded corners on Windows 11.
 internal static class TrayMenu
 {
@@ -19,7 +19,7 @@ internal static class TrayMenu
 
     static void Style(Forms.ContextMenuStrip menu)
     {
-        var c = new Palette(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0) is 1);
+        var c = new Palette(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 0) is 1);
         menu.Renderer = new Renderer(c);
         menu.BackColor = c.Bg;
         menu.ForeColor = c.Text;
