@@ -15,6 +15,9 @@ namespace Backup;
 
 static class Program
 {
+    /// The running app's mutex; with ".Show", the event that wakes it.
+    public static string Instance => @"Local\limburatorul.BackupLabs" + (Ecosystem.TestRoot == null ? "" : ".Test");
+
     [STAThread]
     static int Main(string[] args)
     {
@@ -22,11 +25,12 @@ static class Program
         if (args.Length == 2 && args[0] == "--elevated-clone") return Elevated.RunClone(args[1]);
         if (args.Length == 2 && args[0] == "--elevated-netlabs") return Elevated.RunNetLabs(args[1]);
 
-        var instance = @"Local\limburatorul.BackupLabs" + (Ecosystem.TestRoot == null ? "" : ".Test");
+        if (args.Length == 1 && args[0] == "--mcp") return Mcp.Serve();
+        var instance = Instance;
         var verifyAt = Array.IndexOf(args, "--verify");
-        if (verifyAt >= 0 && verifyAt + 1 < args.Length) return Headless.Verify(args[verifyAt + 1]);
+        if (verifyAt >= 0 && verifyAt + 1 < args.Length) return Headless.Verify(args[verifyAt + 1], Console.Out, Console.Error);
         var runAt = Array.IndexOf(args, "--run");
-        if (runAt >= 0 && runAt + 1 < args.Length) return Headless.Run(args[runAt + 1], instance);
+        if (runAt >= 0 && runAt + 1 < args.Length) return Headless.Run(args[runAt + 1], Console.Out, Console.Error);
         using var mutex = new Mutex(true, instance, out bool first);
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, instance + ".Show");
         // folders and files to back up, from File Labs' "Back up with Backup Labs" or any command line
@@ -161,11 +165,12 @@ static class Elevated
 /// Exit code: 0 done, 1 done with skipped files, 2 failed, cancelled, or no such job.
 static class Headless
 {
-    public static int Run(string name, string instance)
+    public static int Run(string name, TextWriter output, TextWriter error)
     {
+        var instance = Program.Instance;
         if (Find(name) is not Job job)
         {
-            Console.Error.WriteLine($"No Backup Labs job is called \"{name}\". Jobs: {string.Join(", ", Store.Peek()?.Jobs.Select(j => j.Name) ?? [])}");
+            error.WriteLine($"No Backup Labs job is called \"{name}\". Jobs: {string.Join(", ", Store.Peek()?.Jobs.Select(j => j.Name) ?? [])}");
             return 2;
         }
         var before = job.LastAttempt;
@@ -174,43 +179,43 @@ static class Headless
             // through the shell: the app must not inherit this process's output, or whoever reads it (Cron Labs) waits for the app to close
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Ecosystem.SelfExe, "--tray") { UseShellExecute = true });
             for (var i = 0; i < 60 && !Mutex.TryOpenExisting(instance, out running); i++) Thread.Sleep(500);
-            if (running == null) { Console.Error.WriteLine("Backup Labs did not start."); return 2; }
+            if (running == null) { error.WriteLine("Backup Labs did not start."); return 2; }
         }
         running.Dispose();
         Store.Leave(new[] { "run:" + job.Id });
         using (var show = EventWaitHandle.OpenExisting(instance + ".Show")) show.Set();
-        Console.WriteLine($"{job.Name}: started");
+        output.WriteLine($"{job.Name}: started");
         while (true) // ponytail: reads the settings every 2 s; the app saves them when the run ends
         {
             Thread.Sleep(2000);
             if (Find(job.Id) is not Job now || now.LastAttempt == before) continue;
-            Console.WriteLine($"{now.Name}: {now.LastResult.Replace("→", "->")}"); // plain ASCII: a reader may use the console code page
+            output.WriteLine($"{now.Name}: {now.LastResult.Replace("→", "->")}"); // plain ASCII: a reader may use the console code page
             return now.LastResult.StartsWith("Failed") || now.LastResult.StartsWith("Cancelled") ? 2 : now.LastResult.Contains("skipped") ? 1 : 0;
         }
     }
 
     /// `BackupLabs.exe --verify <job>`: reads the job's newest backup through, here, without the window. Exit code: 0 whole,
     /// 2 damaged, missing, or no such job.
-    public static int Verify(string name)
+    public static int Verify(string name, TextWriter output, TextWriter error)
     {
-        if (Find(name) is not Job job) { Console.Error.WriteLine($"No Backup Labs job is called \"{name}\"."); return 2; }
+        if (Find(name) is not Job job) { error.WriteLine($"No Backup Labs job is called \"{name}\"."); return 2; }
         Drives.Present(job); // a USB drive may be back under another letter
-        if (Engine.Snapshots(job.Destination).LastOrDefault() is not string newest) { Console.Error.WriteLine($"{job.Name}: no backup in {job.Destination} yet."); return 2; }
+        if (Engine.Snapshots(job.Destination).LastOrDefault() is not string newest) { error.WriteLine($"{job.Name}: no backup in {job.Destination} yet."); return 2; }
         try
         {
             var r = Engine.Verify(newest, job.Format == "Encrypted" ? job.PlainPassword() : null, CancellationToken.None);
-            Console.WriteLine($"{job.Name}: {Path.GetFileName(newest)}, {r.Files:N0} files, {Engine.Size(r.Bytes)}: " + (r.Bad.Count == 0 ? "all readable and whole" : $"{r.Bad.Count} damaged"));
-            foreach (var b in r.Bad.Take(50)) Console.WriteLine("  " + b);
+            output.WriteLine($"{job.Name}: {Path.GetFileName(newest)}, {r.Files:N0} files, {Engine.Size(r.Bytes)}: " + (r.Bad.Count == 0 ? "all readable and whole" : $"{r.Bad.Count} damaged"));
+            foreach (var b in r.Bad.Take(50)) output.WriteLine("  " + b);
             Store.Log($"{job.Name}: verified {Path.GetFileName(newest)}: " + (r.Bad.Count == 0 ? "whole" : $"{r.Bad.Count} damaged"));
             return r.Bad.Count == 0 ? 0 : 2;
         }
         catch (Exception e) when (e is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
         {
-            Console.Error.WriteLine($"{job.Name}: {Path.GetFileName(newest)} cannot be read: {e.Message}");
+            error.WriteLine($"{job.Name}: {Path.GetFileName(newest)} cannot be read: {e.Message}");
             return 2;
         }
     }
 
-    static Job? Find(string name) => Store.Peek()?.Jobs.FirstOrDefault(j => j.Id == name)
+    internal static Job? Find(string name) => Store.Peek()?.Jobs.FirstOrDefault(j => j.Id == name)
         ?? Store.Peek()?.Jobs.FirstOrDefault(j => j.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
 }

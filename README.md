@@ -48,6 +48,11 @@ Screenshots, a comparison with other backup tools and the full guide: **[protago
   its Thunderbird and Firefox backups get versions here, on another disk or NAS. Stash hands over its backup
   folder as the job "Thunderbird backups (Stash)"; before each run that job is pointed at the folder Stash
   names in `%APPDATA%\ProtagonistLabs\data\stash.items.json`, so moving the folder in Stash needs nothing here.
+- **For AI agents (MCP):** `BackupLabs.exe --mcp` is a Model Context Protocol server on standard input and output.
+  Tools: `list_jobs`, `list_backups`, `find_file`, `run_backup` (in the running app, as `--run`), `verify_backup`.
+  Nothing restores or deletes, and nothing listens on the network. "Connect to Claude" under the version adds it to
+  Claude Desktop and puts the Claude Code command on the clipboard:
+  `claude mcp add --scope user backup-labs -- "C:\Program Files\ProtagonistLabs\Backup Labs\BackupLabs.exe" --mcp`
 
 Nothing leaves your computer: no account, no cloud, no telemetry. The only network call is the update check
 against this repository's releases.
@@ -77,7 +82,8 @@ whose asset ends in `setup.exe` and checks it against the SHA-256 GitHub publish
 | `MainWindow.xaml(.cs)` | the window, tray, scheduling, real-time watching |
 | `Updater.cs`, `UpdateDialog.xaml` | self-update from GitHub releases |
 | `installer/` | Inno Setup script and the icon generator |
-| `tests/` | engine checks (`--vss <file>` runs the shadow-copy check, needs admin) |
+| `Mcp.cs` | the MCP server for AI agents (`--mcp`) |
+| `tests/` | engine checks (`--vss <file>` runs the shadow-copy check, needs admin); `mcp_check.py <exe>` checks `--mcp` end to end |
 
 Settings and the log are in `%APPDATA%\ProtagonistLabs\Backup Labs` (moved there from `%APPDATA%\BackupLabs` in 1.6.0, by the installer or at the first start).
 

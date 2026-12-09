@@ -1142,6 +1142,35 @@ public partial class MainWindow : Window
 
     void WhatsNew_Click(object sender, RoutedEventArgs e) => WhatsNewWindow.Open(this);
 
+    /// Adds the MCP server (BackupLabs.exe --mcp, see Mcp.cs) to Claude Desktop's config, and puts Claude Code's command on
+    /// the clipboard. Same as Sysoptimizer's Connect to Claude.
+    void ConnectClaude_Click(object sender, RoutedEventArgs e)
+    {
+        var said = new List<string>();
+        var classic = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Claude");
+        var packages = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages");
+        var dirs = new[] { classic }.Concat(Directory.Exists(packages)
+            ? Directory.GetDirectories(packages, "Claude_*").Select(p => Path.Combine(p, "LocalCache", "Roaming", "Claude")) : []).Where(Directory.Exists);
+        foreach (var dir in dirs)
+        {
+            var config = Path.Combine(dir, "claude_desktop_config.json");
+            try
+            {
+                var root = File.Exists(config) ? System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(config)) as System.Text.Json.Nodes.JsonObject : new();
+                if (root == null) throw new JsonException("not a JSON object");
+                if (root["mcpServers"] is not System.Text.Json.Nodes.JsonObject servers) root["mcpServers"] = servers = new();
+                servers["backup-labs"] = new System.Text.Json.Nodes.JsonObject { ["command"] = Ecosystem.SelfExe, ["args"] = new System.Text.Json.Nodes.JsonArray("--mcp") };
+                if (File.Exists(config)) File.Copy(config, config + ".bak", overwrite: true);
+                File.WriteAllText(config, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                said.Add("Claude Desktop: added. Restart it to load Backup Labs.");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { said.Add($"Claude Desktop: {config} left as it was: {ex.Message}"); }
+        }
+        Clipboard.SetText($"claude mcp add --scope user backup-labs -- \"{Ecosystem.SelfExe}\" --mcp");
+        said.Add("Claude Code and other agents: the command is on your clipboard; paste it into a terminal. Others start \"" + Ecosystem.SelfExe + "\" --mcp.");
+        MessageBox.Show(this, string.Join("\n\n", said), "Connect to Claude", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
     void Pizza_Click(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("https://buymeacoffee.com/protagonistlabs") { UseShellExecute = true });
 
     async void CheckUpdates_Click(object sender, RoutedEventArgs e)
