@@ -2,6 +2,14 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.8.0 | 2026-12-10 | Backup Labs, for your AI assistant
+Claude and other AI agents can now look after your backups with you: check them, find a file in them, back up now.
+**For AI agents**
+- **Connect to Claude**, under the version number, adds Backup Labs to Claude Desktop and puts the command for Claude Code on your clipboard. Other agents start BackupLabs.exe with **--mcp**.
+- An agent can list your jobs and their backups, find every saved version of a file by its name, back a job up now and read its newest backup through.
+- It can't restore or delete anything, and nothing listens on the network: the agent talks only to the copy of Backup Labs it starts.
+- A backup it asks for runs in the Backup Labs you already have open, the same as **Back up now**.
+
 ## 1.7.0 | 2026-12-01 | Net Labs and Net Labs Home, backed up with the rest
 Your firewall's rules and your home filter's lists now go into your backups too, and come back with one restore.
 **Net Labs and Net Labs Home**
