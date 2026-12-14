@@ -2,6 +2,10 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.9.1 | 2026-12-14 | SQL Server on another port
+- A SQL Server address with its port written after a colon, like 100.64.0.5:1433, now connects. It used to say the connection string wasn't valid.
+- In the Databases window, "MySQL or MariaDB" and "SQL Server" were black on the dark background: they read now.
+
 ## 1.9.0 | 2026-12-14 | Your databases, backed up with the rest
 MySQL, MariaDB and SQL Server databases now go into your backups, and come back on their server with one restore.
 **Databases**
