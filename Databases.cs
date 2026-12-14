@@ -242,11 +242,20 @@ static class Databases
 
     // ---- SQL Server ----
 
+    /// SQL Server writes a port after a comma (sqlserver,1433); written the way MySQL and most else take it, 100.64.0.5:1433,
+    /// it is turned into that. An instance name (host\SQLEXPRESS), a comma already, or an IPv6 address stay as they are.
+    public static string DataSource(string server)
+    {
+        var s = server.Trim();
+        var i = s.LastIndexOf(':');
+        return i > 0 && s.IndexOf(':') == i && !s.Contains(',') && int.TryParse(s[(i + 1)..], out var p) && p is > 0 and < 65536 ? $"{s[..i]},{p}" : s;
+    }
+
     static async Task<T> Sql<T>(DbLink link, Func<SqlConnection, Task<T>> work)
     {
         var cs = new SqlConnectionStringBuilder
         {
-            DataSource = link.Server.Trim(), IntegratedSecurity = link.User == "", ApplicationName = "Backup Labs", ConnectTimeout = 15,
+            DataSource = DataSource(link.Server), IntegratedSecurity = link.User == "", ApplicationName = "Backup Labs", ConnectTimeout = 15,
             TrustServerCertificate = true, // a server on the home or office network has a certificate it made itself
         };
         if (link.User != "") { cs.UserID = link.User; cs.Password = link.Password == "" ? "" : Crypto.Unprotect(link.Password); }

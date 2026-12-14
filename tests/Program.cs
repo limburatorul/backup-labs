@@ -597,6 +597,9 @@ if (system != null)
           "a MySQL server: port 3306 unless one is written, IPv6 in brackets");
     Check(Databases.OptionFile("h", 3306, "u", "a\\b\"c") == "[client]\nhost=\"h\"\nport=3306\nuser=\"u\"\npassword=\"a\\\\b\\\"c\"\n",
           "a password with \\ and \" is escaped in MySQL's option file");
+    Check(Databases.DataSource(" 100.83.93.101:5433 ") == "100.83.93.101,5433" && Databases.DataSource("sql,1433") == "sql,1433"
+          && Databases.DataSource(@"pc\SQLEXPRESS") == @"pc\SQLEXPRESS" && Databases.DataSource("tcp:sql") == "tcp:sql" && Databases.DataSource("fd00::5") == "fd00::5",
+          "SQL Server: an address:port becomes address,port; an instance, a comma, tcp: and IPv6 stay as they are");
     var sqlFolder = Databases.FolderFor(Databases.SqlServer, @"localhost\SQLEXPRESS");
     Check(Path.GetFileName(sqlFolder) == "mssql_localhost-SQLEXPRESS" && Databases.Is(sqlFolder) && !Databases.Is(Databases.Root) && !Databases.Is(@"D:\Photos")
           && Databases.FileFor(Databases.SqlServer, "a/b:c") == "a_b_c.bak" && Databases.FileFor(Databases.MySql, "shop") == "shop.sql",
