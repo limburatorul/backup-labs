@@ -2,6 +2,15 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.9.0 | 2026-12-14 | Your databases, backed up with the rest
+MySQL, MariaDB and SQL Server databases now go into your backups, and come back on their server with one restore.
+**Databases**
+- **Databases…**, next to Net Labs, connects to a server and lists its databases: tick the ones to back up. Adding the same server again changes which.
+- Before each backup they are saved as files, then backed up with the job, in its format, on its schedule, kept as long as its other backups.
+- MySQL and MariaDB: one .sql file a database, through mysqldump (it comes with MySQL, MariaDB and MySQL Workbench). A database that didn't change takes no extra space.
+- SQL Server: one .bak file a database, made so it leaves your own SQL Server backups as they are. A server on this PC writes it straight to Backup Labs; one on another computer, into a shared folder you choose.
+- Restored to their original places, the databases go back on their server, after asking: each one there is replaced with the backup's.
+
 ## 1.8.0 | 2026-12-10 | Backup Labs, for your AI assistant
 Claude and other AI agents can now look after your backups with you: check them, find a file in them, back up now.
 **For AI agents**
