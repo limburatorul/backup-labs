@@ -600,6 +600,16 @@ if (system != null)
     Check(Databases.DataSource(" 100.83.93.101:5433 ") == "100.83.93.101,5433" && Databases.DataSource("sql,1433") == "sql,1433"
           && Databases.DataSource(@"pc\SQLEXPRESS") == @"pc\SQLEXPRESS" && Databases.DataSource("tcp:sql") == "tcp:sql" && Databases.DataSource("fd00::5") == "fd00::5",
           "SQL Server: an address:port becomes address,port; an instance, a comma, tcp: and IPv6 stay as they are");
+    Check(Databases.HostPort("pg.local", 5432) == ("pg.local", 5432) && Databases.HostPort("pg.local:5433", 5432) == ("pg.local", 5433)
+          && Databases.PasswordFile("me", "a:b\\c") == "*:*:*:me:a\\:b\\\\c\n",
+          "PostgreSQL: port 5432 unless one is written; a password with : and \\ is escaped in its password file");
+    var dumps = Path.Combine(root, "dumps");
+    Directory.CreateDirectory(dumps);
+    File.WriteAllText(Path.Combine(dumps, "a.sql"), "\\restrict AAA\nCREATE TABLE t ();\n\\unrestrict AAA\n");
+    File.WriteAllText(Path.Combine(dumps, "b.sql"), "\\restrict BBB\nCREATE TABLE t ();\n\\unrestrict BBB\n");
+    File.WriteAllText(Path.Combine(dumps, "c.sql"), "\\restrict CCC\nCREATE TABLE u ();\n\\unrestrict CCC\n");
+    Check(Databases.SameDump(Path.Combine(dumps, "a.sql"), Path.Combine(dumps, "b.sql")) && !Databases.SameDump(Path.Combine(dumps, "a.sql"), Path.Combine(dumps, "c.sql")),
+          "two pg_dumps differing only in their \\restrict key are the same dump; a changed table is not");
     var sqlFolder = Databases.FolderFor(Databases.SqlServer, @"localhost\SQLEXPRESS");
     Check(Path.GetFileName(sqlFolder) == "mssql_localhost-SQLEXPRESS" && Databases.Is(sqlFolder) && !Databases.Is(Databases.Root) && !Databases.Is(@"D:\Photos")
           && Databases.FileFor(Databases.SqlServer, "a/b:c") == "a_b_c.bak" && Databases.FileFor(Databases.MySql, "shop") == "shop.sql",

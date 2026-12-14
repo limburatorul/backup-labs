@@ -30,12 +30,13 @@ Screenshots, a comparison with other backup tools and the full guide: **[protago
   trailers and caches the apps download again. It asks only where the backups go; a second click opens it.
 - **Smart retention:** everything from the last day, one a day for a month, one a week for a year. Or simply the last N.
 - **Exclusions:** `node_modules; *.tmp; C:\Users\me\AppData`.
-- **Databases: MySQL, MariaDB and SQL Server.** "Databases…" connects to a server and lists its databases; the ones you
+- **Databases: MySQL, MariaDB, SQL Server and PostgreSQL.** "Databases…" connects to a server and lists its databases; the ones you
   tick are saved as files before each backup and backed up with the job, in its format and schedule. MySQL and MariaDB:
   one `.sql` a database through `mysqldump` (from MySQL, MariaDB or MySQL Workbench, which must be on the PC), unchanged
   databases stay unchanged files. SQL Server: one `.bak` a database, `BACKUP DATABASE … WITH COPY_ONLY`, so your own
   chain of backups is left alone; a server on this PC writes straight into Backup Labs' folder, one on another computer
-  into a shared folder you name. Restored to the original places, the databases go back on their server, after asking:
+  into a shared folder you name. PostgreSQL: one `.sql` a database through `pg_dump` (from PostgreSQL or pgAdmin, which
+  must be on the PC). Restored to the original places, the databases go back on their server, after asking:
   each one there is replaced.
 - **Open files** (Outlook `.pst`, databases) through a Volume Shadow Copy. Windows asks for administrator
   permission at each such backup.
@@ -84,7 +85,7 @@ whose asset ends in `setup.exe` and checks it against the SHA-256 GitHub publish
 | `Engine.cs` | backup, retention, restore, file versions, shadow copies |
 | `Crypto.cs` | the encrypted archive stream, the saved password (DPAPI) |
 | `Program.cs` | entry point, USB drive tracking, the elevated run for open files |
-| `Databases.cs`, `DbDialog.xaml` | MySQL/MariaDB and SQL Server databases dumped before a run, put back after a restore |
+| `Databases.cs`, `DbDialog.xaml` | MySQL/MariaDB, SQL Server and PostgreSQL databases dumped before a run, put back after a restore |
 | `Jobs.cs` | jobs, settings (and reading older settings files), when a job runs (`Schedule`) |
 | `Ecosystem.cs` | the shared `%APPDATA%\ProtagonistLabs` folder: card, jobs file, sister apps, the apps' data job |
 | `MainWindow.xaml(.cs)` | the window, tray, scheduling, real-time watching |

@@ -27,7 +27,7 @@ public partial class DbDialog : Window
         SourceInitialized += (_, _) => MainWindow.Glass(this);
         if (before != null)
         {
-            (before.Kind == Databases.SqlServer ? SqlKind : MySqlKind).IsChecked = true;
+            (before.Kind switch { Databases.SqlServer => SqlKind, Databases.Postgres => PgKind, _ => MySqlKind }).IsChecked = true;
             ServerBox.Text = before.Server;
             UserBox.Text = before.User;
             WindowsSignIn.IsChecked = before.Kind == Databases.SqlServer && before.User == "";
@@ -44,14 +44,19 @@ public partial class DbDialog : Window
         Loaded += (_, _) => (ServerBox.Text == "" ? ServerBox : UserBox.Text == "" && WindowsSignIn.IsChecked != true ? UserBox : (UIElement)PasswordBox).Focus();
     }
 
-    string Kind => SqlKind.IsChecked == true ? Databases.SqlServer : Databases.MySql;
+    string Kind => SqlKind.IsChecked == true ? Databases.SqlServer : PgKind.IsChecked == true ? Databases.Postgres : Databases.MySql;
 
     void Kind_Changed(object sender, RoutedEventArgs e)
     {
         if (WindowsSignIn == null) return; // while the window is built
         WindowsSignIn.Visibility = Kind == Databases.SqlServer ? Visibility.Visible : Visibility.Collapsed;
         WindowsSignIn.IsChecked = Kind == Databases.SqlServer && UserBox.Text == ""; // SQL Server on a PC usually signs in as the Windows user
-        ServerBox.ToolTip = Kind == Databases.SqlServer ? @"localhost\SQLEXPRESS, sqlserver, or sqlserver,1433" : "localhost, db.local, or db.local:3307";
+        ServerBox.ToolTip = Kind switch
+        {
+            Databases.SqlServer => @"localhost\SQLEXPRESS, sqlserver, or sqlserver:1433",
+            Databases.Postgres => "localhost, db.local, or db.local:5433",
+            _ => "localhost, db.local, or db.local:3307",
+        };
     }
 
     void SignIn_Changed(object sender, RoutedEventArgs e) =>

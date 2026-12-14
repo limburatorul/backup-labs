@@ -33,16 +33,17 @@ public sealed class DbLink
 /// Backup Labs' own, which is the job's source, so schedules, formats, keeping and restoring all stay the engine's.
 ///   MySQL and MariaDB: mysqldump, one .sql a database (CREATE DATABASE included), through the tools MySQL, MariaDB or
 ///   MySQL Workbench install. SQL Server: BACKUP DATABASE … WITH COPY_ONLY, one .bak a database, so the server's own chain
-///   of backups is left as it is.
+///   of backups is left as it is. PostgreSQL: pg_dump, one .sql a database (CREATE DATABASE included), through the tools
+///   PostgreSQL or pgAdmin install.
 /// A restore to the original places writes the files back, and then, after asking, puts the databases back on the server.
 static class Databases
 {
-    public const string MySql = "mysql", SqlServer = "mssql";
+    public const string MySql = "mysql", SqlServer = "mssql", Postgres = "pgsql";
     public const string Marker = "backuplabs-database.json"; // in each folder: which server, which databases (no password)
     public static readonly string Root = Path.Combine(Store.DataDir, "Databases");
     static readonly string[] MySqlSystem = { "information_schema", "performance_schema", "mysql", "sys" };
 
-    public static string Name(string kind) => kind == SqlServer ? "SQL Server" : "MySQL";
+    public static string Name(string kind) => kind switch { SqlServer => "SQL Server", Postgres => "PostgreSQL", _ => "MySQL" };
 
     public static string FolderFor(string kind, string server) =>
         Path.Combine(Root, kind + "_" + string.Concat(server.Trim().Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c)));
@@ -102,14 +103,18 @@ static class Databases
             progress(0, $"Backing up the database {name} ({i + 1} of {link.Names.Count})");
             var file = Path.Combine(link.Folder, FileFor(link.Kind, name));
             if (link.Kind == SqlServer) await BackupSql(link, name, file, ct);
-            else await DumpMySql(link, name, file, ct);
+            else await Dump(link, name, file, ct);
         }
     }
 
     public static async Task<List<string>> List(DbLink link, CancellationToken ct = default)
     {
-        if (link.Kind != SqlServer)
-            return (await MySqlRun(link, "mysql.exe", new[] { "--batch", "--skip-column-names", "-e", "SHOW DATABASES" }, null, ct))
+        if (link.Kind == Postgres)
+            return (await Run(link, "psql.exe", new[] { "-d", "postgres", "-A", "-t", "-c",
+                    "SELECT datname FROM pg_database WHERE NOT datistemplate AND datallowconn ORDER BY 1" }, ct))
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        if (link.Kind == MySql)
+            return (await Run(link, "mysql.exe", new[] { "--batch", "--skip-column-names", "-e", "SHOW DATABASES" }, ct))
                 .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Where(n => !MySqlSystem.Contains(n, StringComparer.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase).ToList();
         return await Sql(link, async c =>
@@ -129,34 +134,52 @@ static class Databases
         return string.Equals(await cmd.ExecuteScalarAsync() as string, Environment.MachineName, StringComparison.OrdinalIgnoreCase);
     });
 
-    /// One database back on the server, replacing it there: the .sql run through mysql, or RESTORE DATABASE … WITH REPLACE.
-    public static Task Restore(DbLink link, string folder, string name, CancellationToken ct) =>
-        link.Kind == SqlServer ? RestoreSql(link, Path.Combine(folder, FileFor(link.Kind, name)), name, ct)
-            : MySqlRun(link, "mysql.exe", Array.Empty<string>(), Path.Combine(folder, FileFor(link.Kind, name)), ct);
+    /// One database back on the server, replacing it there: the .sql run through mysql or psql, or RESTORE DATABASE … WITH REPLACE.
+    public static async Task Restore(DbLink link, string folder, string name, CancellationToken ct)
+    {
+        var file = Path.Combine(folder, FileFor(link.Kind, name));
+        if (link.Kind == SqlServer) { await RestoreSql(link, file, name, ct); return; }
+        if (link.Kind == MySql) { await Run(link, "mysql.exe", Array.Empty<string>(), ct, file); return; }
+        // the dump drops the database and makes it again, which PostgreSQL refuses while anyone is connected to it: they are let
+        // go first. From template1 when it is postgres itself, which can't be dropped from inside.
+        var from = name == "postgres" ? "template1" : "postgres";
+        await Run(link, "psql.exe", new[] { "-d", from, "-v", "ON_ERROR_STOP=1", "-c",
+            $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{name.Replace("'", "''")}' AND pid <> pg_backend_pid()" }, ct);
+        await Run(link, "psql.exe", new[] { "-d", from, "-v", "ON_ERROR_STOP=1", "-f", file }, ct);
+    }
 
-    // ---- MySQL and MariaDB, through their own tools ----
+    // ---- MySQL, MariaDB and PostgreSQL, through their own tools ----
 
-    static async Task DumpMySql(DbLink link, string name, string file, CancellationToken ct)
+    static async Task Dump(DbLink link, string name, string file, CancellationToken ct)
     {
         var tmp = file + ".tmp";
-        var args = new List<string> { "--single-transaction", "--routines", "--events", "--triggers", "--hex-blob", "--skip-dump-date", $"--result-file={tmp}" };
-        // MySQL 8's mysqldump asks a MariaDB or 5.7 server for column statistics it doesn't have; MariaDB's doesn't know the option
-        if (!Tool("mysqldump.exe").Contains("MariaDB", StringComparison.OrdinalIgnoreCase)) args.Add("--column-statistics=0");
-        args.AddRange(new[] { "--databases", name });
-        try { await MySqlRun(link, "mysqldump.exe", args, null, ct); }
+        List<string> args;
+        if (link.Kind == Postgres)
+            args = new() { "--create", "--clean", "--if-exists", "--encoding=UTF8", $"--file={tmp}", "-d", name };
+        else
+        {
+            args = new() { "--single-transaction", "--routines", "--events", "--triggers", "--hex-blob", "--skip-dump-date", $"--result-file={tmp}" };
+            // MySQL 8's mysqldump asks a MariaDB or 5.7 server for column statistics it doesn't have; MariaDB's doesn't know the option
+            if (!Tool("mysqldump.exe").Contains("MariaDB", StringComparison.OrdinalIgnoreCase)) args.Add("--column-statistics=0");
+            args.AddRange(new[] { "--databases", name });
+        }
+        try { await Run(link, link.Kind == Postgres ? "pg_dump.exe" : "mysqldump.exe", args, ct); }
         catch { File.Delete(tmp); throw; }
         // only when it differs: an unchanged database stays an unchanged file, hard-linked from one backup to the next
-        if (File.Exists(file) && SameBytes(file, tmp)) File.Delete(tmp);
+        if (File.Exists(file) && SameDump(file, tmp)) File.Delete(tmp);
         else File.Move(tmp, file, true);
     }
 
-    /// Runs mysql or mysqldump against the server and returns what it wrote. The sign-in goes through an option file in this
-    /// user's temp folder, deleted after, never on the command line where other programs could read it.
-    static async Task<string> MySqlRun(DbLink link, string exe, IEnumerable<string> args, string? input, CancellationToken ct)
+    /// Runs one of the server's tools and returns what it wrote. The sign-in goes through a file in this user's temp folder
+    /// (MySQL's option file, PostgreSQL's password file), deleted after, never on the command line where other programs could
+    /// read it. `input`, a file: sent to it as what is typed.
+    static async Task<string> Run(DbLink link, string exe, IEnumerable<string> args, CancellationToken ct, string? input = null)
     {
-        var (host, port) = HostPort(link.Server);
-        var cnf = Path.Combine(Path.GetTempPath(), $"backuplabs-{Guid.NewGuid():N}.cnf");
-        File.WriteAllText(cnf, OptionFile(host, port, link.User, link.Password == "" ? "" : Crypto.Unprotect(link.Password)));
+        var pg = link.Kind == Postgres;
+        var (host, port) = HostPort(link.Server, pg ? 5432 : 3306);
+        var password = link.Password == "" ? "" : Crypto.Unprotect(link.Password);
+        var secret = Path.Combine(Path.GetTempPath(), $"backuplabs-{Guid.NewGuid():N}.{(pg ? "pgpass" : "cnf")}");
+        File.WriteAllText(secret, pg ? PasswordFile(link.User, password) : OptionFile(host, port, link.User, password));
         try
         {
             var start = new ProcessStartInfo(Tool(exe))
@@ -164,8 +187,18 @@ static class Databases
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 RedirectStandardInput = input != null,
             };
-            start.ArgumentList.Add($"--defaults-extra-file={cnf}"); // must come first
-            start.ArgumentList.Add("--default-character-set=utf8mb4");
+            if (pg)
+            {
+                start.Environment["PGPASSFILE"] = secret;
+                start.Environment["PGCONNECT_TIMEOUT"] = "15";
+                start.Environment["PGCLIENTENCODING"] = "UTF8";
+                foreach (var a in new[] { "-h", host, "-p", port.ToString(), "-U", link.User, "-w" }) start.ArgumentList.Add(a); // -w: never ask
+            }
+            else
+            {
+                start.ArgumentList.Add($"--defaults-extra-file={secret}"); // must come first
+                start.ArgumentList.Add("--default-character-set=utf8mb4");
+            }
             foreach (var a in args) start.ArgumentList.Add(a);
             using var p = Process.Start(start)!;
             using var kill = ct.Register(() => { try { p.Kill(true); } catch (InvalidOperationException) { } });
@@ -178,14 +211,23 @@ static class Databases
             }
             await p.WaitForExitAsync(ct);
             if (p.ExitCode != 0)
-            {   // the error, without the warnings mysql prints before it
-                var said = (await stderr).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .Where(l => !l.Contains("[Warning]")).LastOrDefault() ?? $"{exe} stopped with code {p.ExitCode}";
-                throw new InvalidOperationException($"MySQL at {link.Server}: {said}");
+            {   // the error, without the warnings and notices printed around it: MySQL's tools end with it, PostgreSQL's start with it
+                var lines = (await stderr).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Where(l => !l.Contains("[Warning]") && !l.Contains("NOTICE:") && !l.Contains("WARNING:")).ToList();
+                var said = (pg ? lines.FirstOrDefault(l => l.Contains("error:") || l.Contains("ERROR:") || l.Contains("FATAL:")) : null) ?? lines.LastOrDefault();
+                said = said == null ? $"{exe} stopped with code {p.ExitCode}" : pg ? said.Replace($"{Path.GetFileNameWithoutExtension(exe)}: error: ", "") : said;
+                throw new InvalidOperationException($"{Name(link.Kind)} at {link.Server}: {said}");
             }
             return await stdout;
         }
-        finally { File.Delete(cnf); }
+        finally { File.Delete(secret); }
+    }
+
+    /// PostgreSQL's password file, one line for any host, port and database: : and \ escaped as libpq reads them.
+    public static string PasswordFile(string user, string password)
+    {
+        static string E(string v) => v.Replace("\\", "\\\\").Replace(":", "\\:");
+        return $"*:*:*:{E(user)}:{E(password)}\n";
     }
 
     /// The [client] option file: values quoted, with \ and " escaped as MySQL reads them.
@@ -195,49 +237,63 @@ static class Databases
         return $"[client]\nhost={Q(host)}\nport={port}\nuser={Q(user)}\npassword={Q(password)}\n";
     }
 
-    /// "db.local", "db.local:3307", "[fd00::5]:3307": the host and the port, 3306 unless another is written.
-    public static (string Host, int Port) HostPort(string server)
+    /// "db.local", "db.local:3307", "[fd00::5]:3307": the host and the port, the default one (MySQL's) unless another is written.
+    public static (string Host, int Port) HostPort(string server, int port = 3306)
     {
         var s = server.Trim();
         if (s.StartsWith('[') && s.IndexOf(']') is var end and > 0)
-            return (s[1..end], s.Length > end + 2 && s[end + 1] == ':' && int.TryParse(s[(end + 2)..], out var p6) && p6 is > 0 and < 65536 ? p6 : 3306);
+            return (s[1..end], s.Length > end + 2 && s[end + 1] == ':' && int.TryParse(s[(end + 2)..], out var p6) && p6 is > 0 and < 65536 ? p6 : port);
         var i = s.LastIndexOf(':');
-        return i > 0 && s.IndexOf(':') == i && int.TryParse(s[(i + 1)..], out var p) && p is > 0 and < 65536 ? (s[..i], p) : (s, 3306);
+        return i > 0 && s.IndexOf(':') == i && int.TryParse(s[(i + 1)..], out var p) && p is > 0 and < 65536 ? (s[..i], p) : (s, port);
     }
 
     /// mysql.exe or mysqldump.exe: on the PATH, or where MySQL, MySQL Workbench or MariaDB install them, newest first.
+    /// psql.exe or pg_dump.exe: where PostgreSQL (newest version first) or pgAdmin install them, then on the PATH, since an older
+    /// pg_dump refuses a newer server.
     static string Tool(string exe)
     {
         var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         IEnumerable<string> Dirs(string parent, string pattern) =>
             Directory.Exists(parent) ? Directory.EnumerateDirectories(parent, pattern).OrderDescending(StringComparer.OrdinalIgnoreCase) : Enumerable.Empty<string>();
-        var dirs = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)
-            .Concat(Dirs(Path.Combine(pf, "MySQL"), "MySQL Server*").Select(d => Path.Combine(d, "bin")))
-            .Concat(Dirs(pf, "MariaDB*").Select(d => Path.Combine(d, "bin")))
-            .Concat(Dirs(Path.Combine(pf, "MySQL"), "MySQL Workbench*"));
+        var path = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries);
+        var pg = exe is "psql.exe" or "pg_dump.exe";
+        var dirs = pg
+            ? Dirs(Path.Combine(pf, "PostgreSQL"), "*").OrderByDescending(d => int.TryParse(Path.GetFileName(d).Split('.')[0], out var v) ? v : 0)
+                .Select(d => Path.Combine(d, "bin"))
+                .Append(Path.Combine(pf, "pgAdmin 4", "runtime"))
+                .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "pgAdmin 4", "runtime"))
+                .Concat(path)
+            : path.Concat(Dirs(Path.Combine(pf, "MySQL"), "MySQL Server*").Select(d => Path.Combine(d, "bin")))
+                .Concat(Dirs(pf, "MariaDB*").Select(d => Path.Combine(d, "bin")))
+                .Concat(Dirs(Path.Combine(pf, "MySQL"), "MySQL Workbench*"));
         foreach (var d in dirs)
         {
             string f;
             try { f = Path.Combine(d.Trim('"'), exe); } catch (ArgumentException) { continue; } // a malformed PATH entry
             if (File.Exists(f)) return f;
         }
-        throw new InvalidOperationException($"{exe} isn't on this PC. Install MySQL Workbench, or MySQL's or MariaDB's command-line tools.");
+        throw new InvalidOperationException(pg ? $"{exe} isn't on this PC. Install pgAdmin, or PostgreSQL's command-line tools."
+            : $"{exe} isn't on this PC. Install MySQL Workbench, or MySQL's or MariaDB's command-line tools.");
     }
 
-    static bool SameBytes(string a, string b)
+    /// Two dumps of the same data. pg_dump (17.6 and later) wraps its dump in \restrict and \unrestrict with a new random key
+    /// each time; those lines aside, the rest must match. The kept file keeps its own key at both ends, so it stays whole.
+    public static bool SameDump(string a, string b)
     {
-        using var x = File.OpenRead(a);
-        using var y = File.OpenRead(b);
-        if (x.Length != y.Length) return false;
-        var bx = new byte[1 << 16];
-        var by = new byte[1 << 16];
-        int n;
-        while ((n = x.Read(bx)) > 0)
+        using var x = new StreamReader(a);
+        using var y = new StreamReader(b);
+        static string? Next(StreamReader r)
         {
-            y.ReadExactly(by, 0, n);
-            if (!bx.AsSpan(0, n).SequenceEqual(by.AsSpan(0, n))) return false;
+            string? l;
+            while ((l = r.ReadLine()) != null && (l.StartsWith("\\restrict ") || l.StartsWith("\\unrestrict "))) { }
+            return l;
         }
-        return true;
+        while (true)
+        {
+            var (l, m) = (Next(x), Next(y));
+            if (l != m) return false;
+            if (l == null) return true;
+        }
     }
 
     // ---- SQL Server ----

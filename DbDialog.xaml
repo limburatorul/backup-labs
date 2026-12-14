@@ -8,10 +8,11 @@
     <StackPanel Margin="24,20,24,20">
       <TextBlock x:Name="Heading" Text="Back up databases" FontSize="20" FontWeight="SemiBold"/>
       <TextBlock x:Name="Intro" Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,4,0,16"
-                 Text="Before each backup, the databases you tick are saved as files (.sql for MySQL and MariaDB, .bak for SQL Server), and those files are backed up."/>
+                 Text="Before each backup, the databases you tick are saved as files (.sql for MySQL, MariaDB and PostgreSQL, .bak for SQL Server), and those files are backed up."/>
       <StackPanel x:Name="KindRow" Orientation="Horizontal" Margin="0,0,0,12">
         <RadioButton x:Name="MySqlKind" Content="MySQL or MariaDB" Foreground="{StaticResource Text}" IsChecked="True" Margin="0,0,20,0" Checked="Kind_Changed"/>
-        <RadioButton x:Name="SqlKind" Content="SQL Server" Foreground="{StaticResource Text}" Checked="Kind_Changed"/>
+        <RadioButton x:Name="SqlKind" Content="SQL Server" Foreground="{StaticResource Text}" Margin="0,0,20,0" Checked="Kind_Changed"/>
+        <RadioButton x:Name="PgKind" Content="PostgreSQL" Foreground="{StaticResource Text}" Checked="Kind_Changed"/>
       </StackPanel>
       <TextBlock Text="Server" Foreground="{StaticResource Dim}" Margin="0,0,0,4"/>
       <TextBox x:Name="ServerBox" AutomationProperties.Name="Server"/>
