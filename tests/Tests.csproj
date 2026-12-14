@@ -13,6 +13,9 @@
     <Compile Include="..\Updater.cs" />
     <Compile Include="..\Jobs.cs" />
     <Compile Include="..\NetLabs.cs" />
+    <Compile Include="..\Databases.cs" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <None Include="..\whatsnew.txt;..\Backup.csproj" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

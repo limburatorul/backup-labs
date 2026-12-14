@@ -96,6 +96,8 @@
                     </ContextMenu>
                   </Button.ContextMenu>
                 </Button>
+                <Button Content="Databases…" Margin="8,0,0,0" Click="Databases_Click"
+                        ToolTip="MySQL, MariaDB or SQL Server databases, saved as files before each backup"/>
               </StackPanel>
               <TextBlock Text="FOLDERS AND FILES TO BACK UP" Style="{StaticResource Eyebrow}" VerticalAlignment="Bottom"/>
             </DockPanel>

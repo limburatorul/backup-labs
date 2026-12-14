@@ -63,6 +63,7 @@ public sealed class AppSettings
     public bool TimedSchedules { get; set; }          // false in a file from 1.4.0 or older: see Store.Parse
     public bool ShelfArtKept { get; set; }            // false in a file from 1.6.2 or older: see Store.Load
     public List<HomeLink> Homes { get; set; } = new(); // the Net Labs Home servers jobs back up (NetLabs.cs)
+    public List<DbLink> Databases { get; set; } = new(); // the database servers jobs back up (Databases.cs)
 }
 
 static class Store

@@ -591,6 +591,21 @@ if (system != null)
     Check(NetLabs.Label(home) == "Net Labs Home at 192.168.1.10_3000" && NetLabs.Label(NetLabs.PcFolder) == "Net Labs on this PC (its settings)" && NetLabs.Label(@"D:\Photos") == @"D:\Photos",
           "the source list names them by what they hold");
     Check(Path.GetFileName(NetLabs.HomeFolder(new Uri("http://[fd00::1]:3000/"))) == "[fd00--1]_3000", "an IPv6 address makes a folder name Windows takes");
+
+    Check(Databases.HostPort("db.local") == ("db.local", 3306) && Databases.HostPort("db.local:3307") == ("db.local", 3307)
+          && Databases.HostPort("[fd00::5]:3307") == ("fd00::5", 3307) && Databases.HostPort("fd00::5") == ("fd00::5", 3306) && Databases.HostPort("db:99999") == ("db:99999", 3306),
+          "a MySQL server: port 3306 unless one is written, IPv6 in brackets");
+    Check(Databases.OptionFile("h", 3306, "u", "a\\b\"c") == "[client]\nhost=\"h\"\nport=3306\nuser=\"u\"\npassword=\"a\\\\b\\\"c\"\n",
+          "a password with \\ and \" is escaped in MySQL's option file");
+    var sqlFolder = Databases.FolderFor(Databases.SqlServer, @"localhost\SQLEXPRESS");
+    Check(Path.GetFileName(sqlFolder) == "mssql_localhost-SQLEXPRESS" && Databases.Is(sqlFolder) && !Databases.Is(Databases.Root) && !Databases.Is(@"D:\Photos")
+          && Databases.FileFor(Databases.SqlServer, "a/b:c") == "a_b_c.bak" && Databases.FileFor(Databases.MySql, "shop") == "shop.sql",
+          "a database server has its folder under Backup Labs' data, a database its file");
+    var dbLink = new DbLink { Kind = Databases.MySql, Server = "db.local:3307", User = "backup", Password = Crypto.Protect("secret"), Names = { "shop", "blog" } };
+    Databases.WriteMarker(dbLink);
+    Check(Databases.Label(dbLink.Folder) == "MySQL at db.local:3307 (shop, blog)" && Databases.Label(home) == NetLabs.Label(home) && Databases.Label(@"D:\Photos") == @"D:\Photos"
+          && !File.ReadAllText(Path.Combine(dbLink.Folder, Databases.Marker)).Contains(dbLink.Password),
+          "a database folder's row names its server and databases; its note keeps no password");
 }
 
 foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);

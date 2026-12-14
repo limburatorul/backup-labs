@@ -1,0 +1,54 @@
+<Window x:Class="Backup.DbDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Databases" Width="500" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="Transparent"
+        Foreground="#E8EEF6" FontFamily="Segoe UI" FontSize="14">
+  <Grid Background="#B30A0D13">
+    <StackPanel Margin="24,20,24,20">
+      <TextBlock x:Name="Heading" Text="Back up databases" FontSize="20" FontWeight="SemiBold"/>
+      <TextBlock x:Name="Intro" Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,4,0,16"
+                 Text="Before each backup, the databases you tick are saved as files (.sql for MySQL and MariaDB, .bak for SQL Server), and those files are backed up."/>
+      <StackPanel x:Name="KindRow" Orientation="Horizontal" Margin="0,0,0,12">
+        <RadioButton x:Name="MySqlKind" Content="MySQL or MariaDB" IsChecked="True" Margin="0,0,20,0" Checked="Kind_Changed"/>
+        <RadioButton x:Name="SqlKind" Content="SQL Server" Checked="Kind_Changed"/>
+      </StackPanel>
+      <TextBlock Text="Server" Foreground="{StaticResource Dim}" Margin="0,0,0,4"/>
+      <TextBox x:Name="ServerBox" AutomationProperties.Name="Server"/>
+      <CheckBox x:Name="WindowsSignIn" Content="Sign in as me (Windows)" Margin="0,10,0,0" Visibility="Collapsed"
+                Checked="SignIn_Changed" Unchecked="SignIn_Changed"/>
+      <StackPanel x:Name="CredentialRows">
+        <TextBlock Text="User" Foreground="{StaticResource Dim}" Margin="0,12,0,4"/>
+        <TextBox x:Name="UserBox" AutomationProperties.Name="User"/>
+        <TextBlock Text="Password" Foreground="{StaticResource Dim}" Margin="0,12,0,4"/>
+        <PasswordBox x:Name="PasswordBox" AutomationProperties.Name="Password"/>
+      </StackPanel>
+      <StackPanel x:Name="ListRows" Visibility="Collapsed">
+        <TextBlock Text="Databases to back up" Foreground="{StaticResource Dim}" Margin="0,16,0,4"/>
+        <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="10" Padding="6">
+          <ListBox x:Name="NameList" Background="Transparent" BorderThickness="0" MaxHeight="220"
+                   AutomationProperties.Name="Databases to back up">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <CheckBox Content="{Binding Name}" IsChecked="{Binding Ticked}" AutomationProperties.Name="{Binding Name}"/>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+      </StackPanel>
+      <StackPanel x:Name="ShareRows" Visibility="Collapsed">
+        <TextBlock Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,16,0,0"
+                   Text="This SQL Server runs on another computer, and writes its backups on its own disks. Choose a folder it can write to and this PC can read, a shared folder usually."/>
+        <TextBlock Text="The folder, as the server writes it" Foreground="{StaticResource Dim}" Margin="0,12,0,4"/>
+        <TextBox x:Name="ServerFolderBox" AutomationProperties.Name="The folder, as the server writes it" ToolTip="\\nas\sql-backups, or D:\SqlBackups on the server"/>
+        <TextBlock Text="The same folder, as this PC reaches it" Foreground="{StaticResource Dim}" Margin="0,12,0,4"/>
+        <TextBox x:Name="PcFolderBox" AutomationProperties.Name="The same folder, as this PC reaches it" ToolTip="\\nas\sql-backups, or \\sqlserver\SqlBackups"/>
+      </StackPanel>
+      <TextBlock x:Name="Status" Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,14,0,0"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+        <Button Content="Cancel" Margin="0,0,10,0" IsCancel="True"/>
+        <Button x:Name="ConnectButton" Style="{StaticResource Primary}" Content="Connect" IsDefault="True" Click="Connect_Click"/>
+      </StackPanel>
+    </StackPanel>
+  </Grid>
+</Window>

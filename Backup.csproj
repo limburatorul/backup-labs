@@ -23,4 +23,9 @@
     <EmbeddedResource Include="whatsnew.txt" LogicalName="whatsnew.txt" />
     <EmbeddedResource Include="WhatsNew\*.jpg" LogicalName="WhatsNew.%(Filename).jpg" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- SqlClient brings 10.0.15 of this, which has a known vulnerability (GHSA-jhxf-6qff-p2jg): a fixed one instead -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+  </ItemGroup>
 </Project>

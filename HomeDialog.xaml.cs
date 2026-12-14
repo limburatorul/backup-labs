@@ -57,9 +57,9 @@ public partial class HomeDialog : Window
     }
 }
 
-/// A source list row: Net Labs' folders by what they hold, the rest as their paths.
+/// A source list row: Net Labs' and the databases' folders by what they hold, the rest as their paths.
 public sealed class SourceLabel : IValueConverter
 {
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => NetLabs.Label((string)value);
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => Databases.Label((string)value);
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }

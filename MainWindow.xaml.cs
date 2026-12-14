@@ -407,6 +407,64 @@ public partial class MainWindow : Window
         return link;
     }
 
+    /// A database server and the databases ticked on it; adding the same server again changes which. The folder and its
+    /// note are made now, so the job has its source; the databases are saved at each run.
+    void Databases_Click(object sender, RoutedEventArgs e)
+    {
+        var before = app.Databases.FirstOrDefault(d => job.Sources.Any(s => string.Equals(s, d.Folder, StringComparison.OrdinalIgnoreCase)));
+        if (ConnectDb(before, null, true) is not DbLink link) return;
+        try { Databases.WriteMarker(link); }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { Status.Text = x.Message; Status.Foreground = Warning; return; }
+        SourceList.Items.Refresh(); // the row of a server added again names its databases anew
+        AddSources(new[] { link.Folder });
+    }
+
+    /// The database dialog; its sign-in replaces one kept for the same server.
+    DbLink? ConnectDb(DbLink? before, string? why, bool pick)
+    {
+        var dlg = new DbDialog(this, before, why, pick);
+        if (dlg.ShowDialog() != true || dlg.Link is not DbLink link) return null;
+        app.Databases.RemoveAll(d => string.Equals(d.Folder, link.Folder, StringComparison.OrdinalIgnoreCase));
+        app.Databases.Add(link);
+        Save();
+        Store.Log($"{Databases.Name(link.Kind)} at {link.Server}: connected, {string.Join(", ", link.Names)}");
+        return link;
+    }
+
+    /// After a restore to the original places: the database files it wrote go back on their server, after asking, since each
+    /// replaces the database there. `only`, a file name: just that one (a single file restored).
+    async Task PutBackDatabases(string folder, string? only = null)
+    {
+        if (Databases.ReadMarker(folder) is not DbLink saved) return;
+        var names = saved.Names.Where(n => only == null ? File.Exists(Path.Combine(folder, Databases.FileFor(saved.Kind, n)))
+            : string.Equals(Databases.FileFor(saved.Kind, n), only, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (names.Count == 0) return;
+        var server = $"{Databases.Name(saved.Kind)} at {saved.Server}";
+        if (MessageBox.Show(this, $"Put {string.Join(", ", names)} back on {server}? Each database there is replaced with the backup's, "
+                + "and what changed in it since is lost. Whoever is connected to it is disconnected.", "Databases",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        var link = app.Databases.FirstOrDefault(d => string.Equals(d.Folder, Path.GetFullPath(folder).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                   ?? ConnectDb(saved, "Sign in to put the databases back on it.", false);
+        if (link == null) return;
+        var done = new List<string>();
+        foreach (var name in names)
+        {
+            Status.Foreground = (Brush)FindResource("Dim");
+            Status.Text = $"Putting {name} back on {server}…";
+            try { await Databases.Restore(link, folder, name, CancellationToken.None); done.Add(name); }
+            catch (Exception x) when (x is InvalidOperationException or IOException or UnauthorizedAccessException)
+            {
+                note = $"{server}: {name} not put back: {x.Message}";
+                Store.Log(note);
+                Refresh();
+                return;
+            }
+        }
+        note = $"{server}: {string.Join(", ", done)} put back";
+        Store.Log(note);
+        Refresh();
+    }
+
     /// After a restore to the original places: the Net Labs folders it wrote are sent back where they came from, each
     /// after asking, since they replace what Net Labs or Net Labs Home has now.
     async Task PutBackNetLabs(IEnumerable<string> folders)
@@ -676,7 +734,7 @@ public partial class MainWindow : Window
         foreach (var w in watchers) w.Dispose();
         watchers.Clear();
         foreach (var j in app.Jobs.Where(j => j.RealTime))
-            foreach (var src in j.Sources.Where(s => Path.Exists(s) && !NetLabs.Is(s))) // Net Labs' folders change only as a run writes them
+            foreach (var src in j.Sources.Where(s => Path.Exists(s) && !NetLabs.Is(s) && !Databases.Is(s))) // Net Labs' and the databases' folders change only as a run writes them
             {
                 // a single file is watched through its folder, by name
                 bool file = File.Exists(src);
@@ -784,6 +842,7 @@ public partial class MainWindow : Window
         try
         {
             await NetLabs.Refresh(j.Sources, app.Homes);
+            await Databases.Refresh(j.Sources, app.Databases, progress, token);
             var o = j.Options();
             var r = j.OpenFiles ? await RunElevated(j, progress, token) : await Task.Run(() => Engine.Run(o, Store.Log, progress, token));
             j.LastRun = DateTime.Now;
@@ -1057,6 +1116,7 @@ public partial class MainWindow : Window
                 RestoreStatus.Text = "Restored to " + to;
                 Store.Log($"{(opened == null ? job : opener)?.Name ?? "Opened backup"}: restored {to} from {item.V.Snapshot}");
                 if (into == null && NetLabs.Is(Path.GetDirectoryName(to)!)) await PutBackNetLabs(new[] { Path.GetDirectoryName(to)! });
+                if (into == null && Databases.Is(Path.GetDirectoryName(to)!)) await PutBackDatabases(Path.GetDirectoryName(to)!, Path.GetFileName(to));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
             {
@@ -1086,7 +1146,7 @@ public partial class MainWindow : Window
     {
         var progress = StartJob(j, $"{j.Name}: restore of {snap.Name} to {into ?? "original locations"} started");
         var token = cts!.Token;
-        List<string> netLabs = new();
+        List<string> netLabs = new(), databases = new();
         try
         {
             var r = await Task.Run(() => Engine.Restore(snap.Path, into, password, Store.Log, progress, token));
@@ -1096,12 +1156,16 @@ public partial class MainWindow : Window
             if (into == null)
                 netLabs = (await Task.Run(() => Engine.Find(new[] { snap.Path }, "netlabs-", password, CancellationToken.None)))
                     .Select(v => Path.GetDirectoryName(v.OriginalPath)!).Where(NetLabs.Is).ToList();
+            if (into == null)
+                databases = (await Task.Run(() => Engine.Find(new[] { snap.Path }, Databases.Marker, password, CancellationToken.None)))
+                    .Select(v => Path.GetDirectoryName(v.OriginalPath)!).Where(Databases.Is).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
         catch (OperationCanceledException) { note = "Restore cancelled; files restored so far stay in place"; }
         catch (Exception e) { note = "Restore failed: " + e.Message; Store.Log($"{j.Name}: restore failed: {e}"); }
         Store.Log($"{j.Name}: {note}");
         EndJob();
         if (netLabs.Count > 0) await PutBackNetLabs(netLabs);
+        foreach (var folder in databases) await PutBackDatabases(folder);
         Pump();
     }
 

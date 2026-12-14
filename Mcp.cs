@@ -130,7 +130,7 @@ static class Mcp
 
     static string Jobs() => JsonSerializer.Serialize((Store.Peek()?.Jobs ?? []).Select(j => new
     {
-        name = j.Name, id = j.Id, sources = j.Sources.Select(NetLabs.Label), destination = j.Destination, format = j.Format,
+        name = j.Name, id = j.Id, sources = j.Sources.Select(Databases.Label), destination = j.Destination, format = j.Format,
         schedule = j.IntervalHours == 0 ? "manual" : j.IntervalHours == 24 ? $"daily at {j.At / 60:00}:{j.At % 60:00}"
             : j.IntervalHours == 168 ? $"weekly, {j.Day} at {j.At / 60:00}:{j.At % 60:00}" : $"every {j.IntervalHours} hours",
         realTime = j.RealTime, keep = j.SmartKeep ? "smart: all from the last 24 h, one a day for a month, one a week for a year" : $"the last {j.Keep}",
