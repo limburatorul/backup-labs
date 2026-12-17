@@ -124,7 +124,12 @@ public static class Engine
         {
             foreach (var s in shadows) s.Dispose();
         }
-        if (o.Zip == null) Directory.Move(work, final); else File.Move(work, final);
+        if (o.Zip != null)
+        {
+            progress?.Invoke(1, "Writing the last of it to the backup drive…");
+            FlushToDisk(work);
+        }
+        Rename(work, final, folder: o.Zip == null);
 
         // A missing folder (unplugged drive) makes an incomplete backup; pruning after it could
         // eventually delete every good copy of that folder.
@@ -172,13 +177,49 @@ public static class Engine
         {
             if (zip != null) { zip.CreateEntryFromFile(f.FullName, to, level); st.Copied++; st.Bytes += f.Length; }
             else if (from != null && Same(f, from) && Link(to, from, st, log)) st.Linked++;
-            else { f.CopyTo(to); st.Copied++; st.Bytes += f.Length; }
+            else { f.CopyTo(to); FlushToDisk(to); st.Copied++; st.Bytes += f.Length; }
         }
         catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && !DiskFull(ex))
         {   // a full backup drive fails every file after it: that ends the backup, with one clear reason
             st.Failed++; log($"Skipped {real}: {ex.Message}");
         }
         Advance(st, f.Length, real, progress);
+    }
+
+    // A NAS can refuse the rename for a few seconds after the copy ("Access to the path is denied"): Windows' SMB
+    // client still holds handles to files just written (handle caching), or the NAS is indexing them. A rename a
+    // moment later works, so it is tried again for about half a minute before the backup fails.
+    internal static void Rename(string from, string to, bool folder)
+    {
+        for (var wait = 1; ; wait *= 2)
+            try
+            {
+                if (folder) Directory.Move(from, to); else File.Move(from, to);
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && wait <= 16 && !Path.Exists(to))
+            {
+                Thread.Sleep(wait * 1000);
+            }
+    }
+
+    // Waits until the file is on the drive, not only in Windows' write cache: otherwise "done" comes minutes before
+    // the data reaches a USB stick, unplugging it then loses the end of the backup, and on a slow drive (a stick behind
+    // a hub) the unwritten data piles up until the PC freezes. FlushFileBuffers needs write access, so a read-only
+    // copy loses its attribute for a moment.
+    // ponytail: one flush per copied file, slower on many small files than letting Windows batch them; flush the
+    // volume once at the end instead if that ever matters (that needs administrator rights).
+    static void FlushToDisk(string file)
+    {
+        var attrs = File.GetAttributes(file);
+        var readOnly = attrs.HasFlag(FileAttributes.ReadOnly);
+        if (readOnly) File.SetAttributes(file, attrs & ~FileAttributes.ReadOnly);
+        try
+        {
+            using var fs = new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+            fs.Flush(flushToDisk: true);
+        }
+        finally { if (readOnly) File.SetAttributes(file, attrs); }
     }
 
     // Name patterns (node_modules, *.tmp) match any file or folder name; patterns with a backslash

@@ -55,6 +55,16 @@ void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + 
 // ---- incremental folders ----
 var r1 = Run(2, src);
 Check(r1.Copied == 2 && r1.Linked == 0, "first backup copies everything");
+Check(File.GetAttributes(Path.Combine(r1.Snapshot, rel, "sub", "b.txt")).HasFlag(FileAttributes.ReadOnly), "a read-only file stays read-only after it is flushed to the drive");
+{   // a NAS refuses the final rename for a moment: here a file left open inside the folder, closed 1.5 s later
+    var busy = Path.Combine(root, "busy.partial");
+    Directory.CreateDirectory(busy);
+    var held = File.Open(Path.Combine(busy, "f.txt"), FileMode.Create);
+    var release = Task.Delay(1500).ContinueWith(_ => held.Dispose());
+    Engine.Rename(busy, Path.Combine(root, "busy-done"), folder: true);
+    release.Wait();
+    Check(Directory.Exists(Path.Combine(root, "busy-done")) && !Directory.Exists(busy), "the final rename is tried again while the folder is busy");
+}
 
 File.WriteAllText(Path.Combine(src, "a.txt"), "changed");
 var r2 = Run(2, src);
