@@ -2,6 +2,11 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.10.1 | 2026-12-17 | Done means it's on the drive
+- A backup now says it's done only once everything is written to the backup drive. Before, Windows could still be writing to a USB stick for minutes after "done", and a slow stick (behind a USB hub, say) could freeze the PC until it was unplugged.
+- Backing up to a NAS: when it briefly refuses to rename the finished backup ("Access to the path is denied"), Backup Labs waits and tries again instead of failing.
+- The window opens where you last closed it, at its size, and maximized if it was.
+
 ## 1.10.0 | 2026-12-14 | PostgreSQL too
 PostgreSQL databases now go into your backups like MySQL's and SQL Server's, and come back on their server with one restore.
 **PostgreSQL**
