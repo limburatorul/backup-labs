@@ -49,6 +49,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         app = Store.Load();
         job = app.Jobs[0];
+        PlaceWindow();
         VersionText.Text = "v" + Updater.Current;
         Ecosystem.WriteCard(Updater.Current.ToString());
         Ecosystem.WriteJobs(app.Jobs.Select(j => j.Shared())); // a PC where they were never shared yet
@@ -92,7 +93,7 @@ public partial class MainWindow : Window
             NewJobFor(items);
         }), null, -1, false);
         SourceInitialized += (_, _) => Glass(this);
-        Closing += (_, e) => { if (!exiting) { e.Cancel = true; Hide(); } };
+        Closing += (_, e) => { KeepPlacement(); if (!exiting) { e.Cancel = true; Hide(); } };
         // a window handle even while hidden in the tray, to hear about drives being plugged in
         var hwnd = new WindowInteropHelper(this).EnsureHandle();
         HwndSource.FromHwnd(hwnd).AddHook(DeviceChanges);
@@ -1253,6 +1254,29 @@ public partial class MainWindow : Window
     }
 
     // ---- window and tray ----
+
+    // The window opens where it was last closed, at its size, maximized if it was; centered the first time, and
+    // when its title bar would be off every screen now (a monitor unplugged since).
+    void PlaceWindow()
+    {
+        if (app.Window is [var left, var top, var width, var height]
+            && new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight)
+                .IntersectsWith(new Rect(left, top, width, 40)))
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            (Left, Top, Width, Height) = (left, top, width, height);
+        }
+        if (app.Maximized) WindowState = WindowState.Maximized;
+    }
+
+    void KeepPlacement()
+    {
+        var b = RestoreBounds; // the normal size and place, also while maximized
+        if (b.IsEmpty) return; // never shown: it stayed in the tray
+        app.Window = [b.Left, b.Top, b.Width, b.Height];
+        app.Maximized = WindowState == WindowState.Maximized;
+        Store.Save(app);
+    }
 
     void ShowWindow()
     {
