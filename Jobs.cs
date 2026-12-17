@@ -164,7 +164,16 @@ static class Store
 
     public static void Log(string message)
     {
-        lock (LogLock) File.AppendAllText(LogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {message}{Environment.NewLine}");
+        lock (LogLock)
+        {
+            // each copied file is listed since 1.10.2, so an hourly job grows it fast: past 16 MB the older half goes
+            if (new FileInfo(LogPath) is { Exists: true, Length: > 16 << 20 })
+            {
+                var lines = File.ReadAllLines(LogPath);
+                File.WriteAllLines(LogPath, lines[(lines.Length / 2)..]);
+            }
+            File.AppendAllText(LogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {message}{Environment.NewLine}");
+        }
     }
 }
 

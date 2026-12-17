@@ -44,6 +44,7 @@ public static class Engine
         public int Copied, Linked, Failed;
         public long Bytes, Done, Total;
         public bool LinkWarned;
+        public bool ListCopies;                   // log each file copied: the new and changed ones, after a first backup
         public IReadOnlyList<string> Exclude = Array.Empty<string>();
         public readonly Stopwatch Clock = Stopwatch.StartNew();
     }
@@ -76,7 +77,7 @@ public static class Engine
         var final = Path.Combine(dest, DateTime.Now.ToString(Stamp, CultureInfo.InvariantCulture)) + ext;
         if (Path.Exists(final)) throw new InvalidOperationException("A backup was made less than a second ago.");
         var work = final + Partial;
-        var st = new Stats { Exclude = o.Exclude };
+        var st = new Stats { Exclude = o.Exclude, ListCopies = o.Zip == null && previous.Count > 0 };
 
         var shadows = new List<Shadow>();
         try
@@ -177,7 +178,11 @@ public static class Engine
         {
             if (zip != null) { zip.CreateEntryFromFile(f.FullName, to, level); st.Copied++; st.Bytes += f.Length; }
             else if (from != null && Same(f, from) && Link(to, from, st, log)) st.Linked++;
-            else { f.CopyTo(to); FlushToDisk(to); st.Copied++; st.Bytes += f.Length; }
+            else
+            {
+                f.CopyTo(to); FlushToDisk(to); st.Copied++; st.Bytes += f.Length;
+                if (st.ListCopies) log($"Copied {real}");
+            }
         }
         catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && !DiskFull(ex))
         {   // a full backup drive fails every file after it: that ends the backup, with one clear reason
@@ -243,8 +248,9 @@ public static class Engine
         return false;
     }
 
+    // ',' separates too: easy to type for ';', and a name with a comma in it is rare enough to give up
     public static List<string> ParsePatterns(string text) =>
-        text.Split(new[] { ';', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        text.Split(new[] { ';', ',', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(p => p.TrimEnd('\\')).Where(p => p != "").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     static bool Same(FileInfo f, string other)

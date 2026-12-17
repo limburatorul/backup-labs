@@ -55,6 +55,7 @@ void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + 
 // ---- incremental folders ----
 var r1 = Run(2, src);
 Check(r1.Copied == 2 && r1.Linked == 0, "first backup copies everything");
+Check(!log.Any(l => l.StartsWith("Copied ")), "a first backup doesn't list every file in the log");
 Check(File.GetAttributes(Path.Combine(r1.Snapshot, rel, "sub", "b.txt")).HasFlag(FileAttributes.ReadOnly), "a read-only file stays read-only after it is flushed to the drive");
 {   // a NAS refuses the final rename for a moment: here a file left open inside the folder, closed 1.5 s later
     var busy = Path.Combine(root, "busy.partial");
@@ -67,8 +68,10 @@ Check(File.GetAttributes(Path.Combine(r1.Snapshot, rel, "sub", "b.txt")).HasFlag
 }
 
 File.WriteAllText(Path.Combine(src, "a.txt"), "changed");
+log.Clear();
 var r2 = Run(2, src);
 Check(r2.Copied == 1 && r2.Linked == 1, "second backup copies only the changed file");
+Check(log.Count(l => l.StartsWith("Copied ")) == 1 && log.Contains("Copied " + Path.Combine(src, "a.txt")), "the log lists the changed file, not the linked one");
 Check(Read(r1, "a.txt") == "one" && Read(r2, "a.txt") == "changed", "each backup keeps its own version");
 Check(Read(r2, @"sub\b.txt") == "two", "unchanged file is present in the new backup");
 
@@ -93,6 +96,7 @@ File.WriteAllText(Path.Combine(src, "node_modules", "x", "big.js"), "junk");
 File.WriteAllText(Path.Combine(src, "sub", "scratch.tmp"), "junk");
 Directory.CreateDirectory(Path.Combine(src, "cache"));
 File.WriteAllText(Path.Combine(src, "cache", "c.bin"), "junk");
+Check(Engine.ParsePatterns("a; b, c\nd").SequenceEqual(new[] { "a", "b", "c", "d" }), "exclusions split on ; , and new lines");
 var exclude = Engine.ParsePatterns($"node_modules; *.tmp ;{Path.Combine(src, "cache")}\\");
 var ex = Backup(new RunOptions(new[] { src }, Path.Combine(root, "dst-ex")) { Exclude = exclude });
 Check(!Directory.Exists(Path.Combine(ex.Snapshot, rel, "node_modules")) && !File.Exists(Path.Combine(ex.Snapshot, rel, "sub", "scratch.tmp"))

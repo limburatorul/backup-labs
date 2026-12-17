@@ -174,7 +174,7 @@ public partial class MainWindow : Window
 
         if (cts != null) return;
         var problem = Problem(job);
-        Status.Text = problem ?? note ?? job.LastResult;
+        Status.Text = problem ?? note ?? job.LastResult + (Unpluggable(job) ? "  ·  safe to unplug the drive" : "");
         Status.Foreground = problem != null ? Warning : (Brush)FindResource("Dim");
         var failed = app.Jobs.FirstOrDefault(j => j.LastResult.StartsWith("Failed"));
         var tip = "Backup Labs · " + (failed != null ? $"{failed.Name}: {failed.LastResult}" : "all good");
@@ -1277,6 +1277,15 @@ public partial class MainWindow : Window
         app.Maximized = WindowState == WindowState.Maximized;
         Store.Save(app);
     }
+
+    // After a backup that worked, on a drive meant to be unplugged: a stick, or the drive a job waits for. Since 1.10.1
+    // a run ends only once its files are on the drive.
+    // ponytail: a USB hard disk counts only through "When the backup drive is plugged in" (Windows calls it fixed);
+    // ask the disk's bus, as the clone panel does, if that falls short.
+    static bool Unpluggable(Job j) =>
+        j.LastRun != null && !j.LastResult.StartsWith("Failed") && !j.LastResult.StartsWith("Cancelled")
+        && Path.GetPathRoot(j.Destination) is { Length: > 0 } root && !root.StartsWith(@"\")
+        && (j.OnDriveConnected || new DriveInfo(root).DriveType == DriveType.Removable);
 
     void ShowWindow()
     {

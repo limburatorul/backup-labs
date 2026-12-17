@@ -178,7 +178,7 @@
 
             <TextBlock Grid.Row="3" Text="EXCLUDE" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" Margin="2,10,18,0"/>
             <TextBox x:Name="ExcludeBox" Grid.Row="3" Grid.Column="1" Margin="0,10,0,0" AutomationProperties.Name="Exclude"
-                     ToolTip="Separate with ;  —  names like node_modules or *.tmp match anywhere; paths like C:\Users\me\AppData match that folder."
+                     ToolTip="Separate with ; or ,  —  names like node_modules or *.tmp match anywhere; paths like C:\Users\me\AppData match that folder."
                      LostFocus="ExcludeBox_LostFocus"/>
 
             <TextBlock Grid.Row="4" Text="SCHEDULE" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" Margin="2,10,18,0"/>
