@@ -93,6 +93,7 @@ public partial class MainWindow : Window
             NewJobFor(items);
         }), null, -1, false);
         SourceInitialized += (_, _) => Glass(this);
+        IsVisibleChanged += (_, e) => { if ((bool)e.NewValue) Dispatcher.BeginInvoke(FitToScreen); };
         Closing += (_, e) => { KeepPlacement(); if (!exiting) { e.Cancel = true; Hide(); } };
         // a window handle even while hidden in the tray, to hear about drives being plugged in
         var hwnd = new WindowInteropHelper(this).EnsureHandle();
@@ -1268,6 +1269,28 @@ public partial class MainWindow : Window
         }
         if (app.Maximized) WindowState = WindowState.Maximized;
     }
+
+    // On a screen shorter than the window (1080p at 125% has about 825 of the 880 it asks for), centering put the title
+    // bar above the screen's top: no minimize, maximize or close, no dragging, only Alt+Space. The window is kept within
+    // the screen it is on, made smaller if it has to be, at every show (a monitor may have gone while it was in the tray).
+    void FitToScreen()
+    {
+        if (WindowState != WindowState.Normal) return;
+        var h = new WindowInteropHelper(this).Handle;
+        var area = Forms.Screen.FromHandle(h).WorkingArea;   // pixels, like GetWindowRect: positions across monitors of mixed DPI stay right
+        var dpi = VisualTreeHelper.GetDpi(this);
+        MinWidth = Math.Min(940, area.Width / dpi.DpiScaleX);
+        MinHeight = Math.Min(780, area.Height / dpi.DpiScaleY);
+        GetWindowRect(h, out var r);
+        int width = Math.Min(r.Right - r.Left, area.Width), height = Math.Min(r.Bottom - r.Top, area.Height);
+        int x = Math.Clamp(r.Left, area.Left, area.Right - width), y = Math.Clamp(r.Top, area.Top, area.Bottom - height);
+        if ((x, y, width, height) != (r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top))
+            SetWindowPos(h, IntPtr.Zero, x, y, width, height, 0x0014); // SWP_NOZORDER | SWP_NOACTIVATE
+    }
+
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Rect32 rect);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    struct Rect32 { public int Left, Top, Right, Bottom; }
 
     void KeepPlacement()
     {
