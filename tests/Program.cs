@@ -356,6 +356,9 @@ Check(Kept(Ecosystem.StashJobId), "nor no file at all");
     Check(N(24, "12:00", Mon, "2026-10-20 12:00:20", "2026-10-21 09:00:00") == T("2026-10-21 12:00:00")
           && N(24, "08:00", Mon, "2026-10-20 08:00:20", "2026-10-21 09:00:00") == T("2026-10-22 08:00:00"),
           "a time changed today: still today if ahead, else tomorrow, never at once");
+    Check(N(24, "12:00", Mon, "2026-10-19 12:00:20", "2026-10-21 14:00:00") == T("2026-10-22 12:00:00")
+          && N(1, "12:00", Mon, "2026-10-19 12:00:20", "2026-10-21 14:00:00") == T("2026-10-21 15:00:00"),
+          "an overdue backup skipped or cancelled is dropped: the next one is at its usual time");
     // the PC off or asleep through the time: due at the next check, once
     var missed = N(24, "12:00", Mon, "2026-10-17 12:00:30", "2026-10-01 00:00:00")!.Value;
     var woke = T("2026-10-21 08:00:00");

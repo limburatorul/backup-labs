@@ -46,6 +46,11 @@ SetupIconFile=..\app.ico
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+; the build passes the "certum" sign tool when the certificate is there; Inno signs the installer and the uninstaller
+#ifdef Signed
+SignTool=certum
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"

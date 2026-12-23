@@ -104,6 +104,13 @@ static class Drives
             }
         return false;
     }
+
+    /// Whether a backup has to wait for its drive. A job set to run when the drive is plugged in waits for that very drive;
+    /// any other only while no drive has the destination's letter, so a stick that was replaced or formatted still works.
+    /// A network folder is never waited for: asking an offline one takes seconds, and this is asked every 20 on the UI thread.
+    public static bool Missing(Job j) => j.OnDriveConnected ? !Present(j)
+        : Path.GetPathRoot(j.Destination) is { Length: > 0 } root && !root.StartsWith(@"\\")
+          && new DriveInfo(root).DriveType == DriveType.NoRootDirectory && !Present(j);
 }
 
 // Open files need a shadow copy, and that needs administrator rights, so such a job runs in a second,

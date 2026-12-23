@@ -60,7 +60,7 @@ public partial class MainWindow : Window
         var menu = TrayMenu.Create();
         menu.Items.Add("Open", null, (_, _) => ShowWindow());
         // only jobs that can run now: a request left on an unfinished job started it the moment it was finished
-        menu.Items.Add("Back up all jobs now", null, (_, _) => { foreach (var j in app.Jobs.Where(j => Problem(j) == null)) j.Requested = true; Pump(); });
+        menu.Items.Add("Back up all jobs now", null, (_, _) => { foreach (var j in app.Jobs.Where(j => Problem(j) == null && !Drives.Missing(j))) j.Requested = true; Pump(); });
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("What's new", null, (_, _) => WhatsNewWindow.Open(IsVisible ? this : null));
         menu.Items.Add(new Forms.ToolStripSeparator());
@@ -164,17 +164,20 @@ public partial class MainWindow : Window
 
         var last = job.LastRun is DateTime l ? l.ToString("d MMM, HH:mm") : "never";
         var when = new List<string>();
+        var overdue = Overdue(job);
+        var waiting = overdue && Drives.Missing(job);
         if (Schedule.Next(job.IntervalHours, job.At, job.Day, job.LastRun, job.Since) is DateTime due)
         {
             if (job.RetryAfter > due) due = job.RetryAfter;
-            when.Add(due <= DateTime.Now ? "within a minute" : due.ToString(job.IntervalHours == 168 ? "ddd d MMM, HH:mm" : "d MMM, HH:mm"));
+            when.Add(waiting ? "when the drive is connected" : due <= DateTime.Now ? "within a minute" : due.ToString(job.IntervalHours == 168 ? "ddd d MMM, HH:mm" : "d MMM, HH:mm"));
         }
         if (job.RealTime) when.Add("on changes");
-        if (job.OnDriveConnected) when.Add("when the drive is plugged in");
+        if (job.OnDriveConnected && !waiting) when.Add("when the drive is plugged in");
         Summary.Text = $"Last backup {last}  ·  Next {(when.Count == 0 ? "manual only" : string.Join(", ", when))}";
 
+        SkipButton.Visibility = overdue && running != job ? Visibility.Visible : Visibility.Collapsed;
         if (cts != null) return;
-        var problem = Problem(job);
+        var problem = Problem(job) ?? (waiting ? $"Waiting for the backup drive ({Path.GetPathRoot(job.Destination)}), which isn't connected." : null);
         Status.Text = problem ?? note ?? job.LastResult + (Unpluggable(job) ? "  ·  safe to unplug the drive" : "");
         Status.Foreground = problem != null ? Warning : (Brush)FindResource("Dim");
         var failed = app.Jobs.FirstOrDefault(j => j.LastResult.StartsWith("Failed"));
@@ -698,18 +701,33 @@ public partial class MainWindow : Window
     bool Due(Job j)
     {
         if (DateTime.Now < j.RetryAfter || Problem(j) != null) return false;
-        if (j.OnDriveConnected && !Drives.Present(j)) return false; // waits for the drive, silently
+        if (Drives.Missing(j)) return false; // waits for the drive
         if (j.Requested) return true;
         // changes made while the job was being set up don't count
         if (j.RealTime && j.ChangedAt > j.StartedAt && j.ChangedAt > j.Since && DateTime.Now - j.ChangedAt >= TimeSpan.FromMinutes(1)) return true;
-        return Schedule.Next(j.IntervalHours, j.At, j.Day, j.LastRun, j.Since) is DateTime next && DateTime.Now >= next;
+        return Overdue(j);
+    }
+
+    static bool Overdue(Job j) =>
+        Problem(j) == null && Schedule.Next(j.IntervalHours, j.At, j.Day, j.LastRun, j.Since) is DateTime next && DateTime.Now >= next;
+
+    // The schedule counts from now, so the backup that is due (failed, or waiting for its drive) is dropped, after a restart too.
+    void Skip_Click(object sender, RoutedEventArgs e)
+    {
+        Rescheduled();
+        job.Requested = false;
+        job.ToldMissing = false;
+        job.LastResult = "Cancelled";
+        Store.Log($"{job.Name}: the backup that was due is skipped");
+        Save();
+        Refresh();
     }
 
     /// A run asked for from outside: queued like "Back up now", or, when it cannot run now, a failed result at once,
     /// so whoever asked is not left waiting (a drive that isn't connected, no destination).
     void RunRequested(Job j)
     {
-        var why = Problem(j) ?? (j.OnDriveConnected && !Drives.Present(j) ? "the backup drive isn't connected" : null);
+        var why = Problem(j) ?? (Drives.Missing(j) ? "the backup drive isn't connected" : null);
         if (why != null)
         {
             j.LastAttempt = DateTime.Now;
@@ -727,6 +745,13 @@ public partial class MainWindow : Window
     void Pump()
     {
         if (cts != null) return;
+        // said once, not at every check; a job set to run when its drive is plugged in expects the drive to be away
+        foreach (var j in app.Jobs.Where(j => !j.ToldMissing && !j.OnDriveConnected && Overdue(j) && Drives.Missing(j)))
+        {
+            j.ToldMissing = true;
+            Store.Log($"{j.Name}: a backup is due and waits for its drive ({j.Destination}), which isn't connected");
+            tray.ShowBalloonTip(5000, $"{j.Name}: waiting for the backup drive", $"{Path.GetPathRoot(j.Destination)} isn't connected. The backup runs when it's back.", Forms.ToolTipIcon.Warning);
+        }
         var next = app.Jobs.FirstOrDefault(Due);
         if (next != null) _ = RunAsync(next);
     }
@@ -819,6 +844,7 @@ public partial class MainWindow : Window
     async Task RunAsync(Job j)
     {
         j.Requested = false;
+        j.ToldMissing = false;
         // the job Shelf made follows Shelf's list of save folders, so a game installed since is in it
         if (j.Id == Ecosystem.ShelfJobId && Ecosystem.ShelfSaves() is { } saves && !saves.SequenceEqual(j.Sources, StringComparer.OrdinalIgnoreCase))
         {
@@ -862,6 +888,7 @@ public partial class MainWindow : Window
         {
             j.LastResult = "Cancelled";
             j.RetryAfter = DateTime.Now.AddHours(Math.Max(1, j.IntervalHours)); // skip this slot, don't restart in a minute
+            j.Since = DateTime.Now;                                             // nor when the app starts again: RetryAfter isn't saved
             Store.Log($"{j.Name}: backup cancelled");
         }
         catch (Exception e) when (Engine.DiskFull(e) || e.Message == Elevated.DriveFull)
@@ -880,7 +907,9 @@ public partial class MainWindow : Window
             j.RetryAfter = DateTime.Now.AddMinutes(30);
             Store.Log($"{j.Name}: backup failed: {e}");
             fullDrive = null;
-            tray.ShowBalloonTip(5000, $"{j.Name}: backup failed", e.Message + " Retrying in 30 minutes.", Forms.ToolTipIcon.Error);
+            j.ToldMissing = Drives.Missing(j); // unplugged during the backup: this balloon says it
+            tray.ShowBalloonTip(5000, $"{j.Name}: backup failed", e.Message
+                + (!Overdue(j) ? "" : j.ToldMissing ? " Trying again when the drive is back." : " Retrying in 30 minutes."), Forms.ToolTipIcon.Error);
         }
         j.LastAttempt = DateTime.Now;
         Save();
@@ -936,7 +965,7 @@ public partial class MainWindow : Window
         if (cts != null) { cts.Cancel(); Status.Text = "Cancelling…"; return; }
         job.Requested = true;
         job.RetryAfter = default;
-        if (!Due(job)) { Status.Text = job.OnDriveConnected && !Drives.Present(job) ? "The backup drive isn't connected." : Problem(job) ?? ""; Status.Foreground = Warning; job.Requested = false; return; }
+        if (!Due(job)) { Status.Text = Problem(job) ?? (Drives.Missing(job) ? "The backup drive isn't connected." : ""); Status.Foreground = Warning; job.Requested = false; return; }
         Pump();
     }
 

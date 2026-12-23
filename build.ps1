@@ -14,6 +14,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
+# Signs with the studio's certificate; a checkout without the tools folder beside it builds unsigned.
+$sign = "$(Split-Path $root)\tools\sign.ps1"; if (Test-Path $sign) { . $sign } else { $innoSign = @(); function Set-Signature { } }
 $project = Join-Path $root 'Backup.csproj'
 $publishDir = Join-Path $root 'dist\app'
 
@@ -29,6 +31,7 @@ if ($LASTEXITCODE -ne 0) { throw "engine tests failed" }
 if (Test-Path $publishDir) { Remove-Item $publishDir -Recurse -Force }
 dotnet publish $project -c Release -r win-x64 --self-contained true -o $publishDir --nologo -v quiet
 if ($LASTEXITCODE -ne 0) { throw "publish failed" }
+Set-Signature "$publishDir\BackupLabs*"
 
 $size = (Get-ChildItem $publishDir -Recurse -File | Measure-Object -Property Length -Sum).Sum / 1MB
 Write-Host ("  published: {0:N0} MB in dist\app" -f $size) -ForegroundColor DarkGray
@@ -42,7 +45,7 @@ $iscc = @(
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw "ISCC.exe not found - install Inno Setup 6" }
 
-& $iscc "/DAppVersion=$version" (Join-Path $root 'installer\BackupLabs.iss') /Q
+& $iscc @innoSign "/DAppVersion=$version" (Join-Path $root 'installer\BackupLabs.iss') /Q
 if ($LASTEXITCODE -ne 0) { throw "installer failed" }
 
 $setup = Join-Path $root "dist\BackupLabs-$version-setup.exe"

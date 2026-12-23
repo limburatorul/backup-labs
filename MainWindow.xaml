@@ -245,6 +245,8 @@
                 <Button x:Name="RunButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Back up now" Click="Run_Click"/>
                 <Button x:Name="RestoreOpenButton" DockPanel.Dock="Right" Content="Restore…" Margin="0,0,10,0" Click="RestoreOpen_Click"/>
                 <Button DockPanel.Dock="Right" Content="Log" Margin="0,0,10,0" Click="Log_Click"/>
+                <Button x:Name="SkipButton" DockPanel.Dock="Right" Content="Skip this one" Margin="0,0,10,0" Visibility="Collapsed" Click="Skip_Click"
+                        ToolTip="Gives up on the backup that is due and stops trying it. The next one runs at its usual time."/>
                 <TextBlock x:Name="Status" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,14,0"
                            TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"
                            ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>

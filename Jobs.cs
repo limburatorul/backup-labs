@@ -35,6 +35,7 @@ public sealed class Job
     // runtime only
     [JsonIgnore] public DateTime RetryAfter;
     [JsonIgnore] public bool Requested;               // run as soon as nothing else runs
+    [JsonIgnore] public bool ToldMissing;             // already said that this backup waits for its drive
     [JsonIgnore] public DateTime ChangedAt;           // last change the real-time watcher saw
     [JsonIgnore] public DateTime StartedAt;
     [JsonIgnore] public string Status { get; set; } = "";
