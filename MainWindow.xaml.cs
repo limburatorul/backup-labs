@@ -36,6 +36,10 @@ public partial class MainWindow : Window
     bool loading;                   // filling the editor: control events must not write back
     readonly List<FileSystemWatcher> watchers = new();
     readonly Forms.NotifyIcon tray;
+    readonly Drawing.Icon icon = Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)!;
+    readonly DispatcherTimer spin = new() { Interval = TimeSpan.FromMilliseconds(125) }; // turns the tray icon's arrow, see Spin
+    Drawing.Icon[]? turns;
+    int turn;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(20) };
     readonly DispatcherTimer updateTimer = new() { Interval = TimeSpan.FromMinutes(60) };
     UpdateDialog? updateDialog;
@@ -56,7 +60,6 @@ public partial class MainWindow : Window
         ShowWorksWith();
         Nudge.Attach(PizzaButton, this);
 
-        var icon = Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)!;
         var menu = TrayMenu.Create();
         menu.Items.Add("Open", null, (_, _) => ShowWindow());
         // only jobs that can run now: a request left on an unfinished job started it the moment it was finished
@@ -69,6 +72,7 @@ public partial class MainWindow : Window
         tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) ShowWindow(); };
         tray.BalloonTipClicked += (_, _) => { if (fullDrive != null && Ecosystem.Exe("spacescan") is string exe) OpenInSpaceScan(exe, fullDrive); fullDrive = null; };
         tray.BalloonTipClosed += (_, _) => fullDrive = null;
+        spin.Tick += (_, _) => tray.Icon = turns![turn = (turn + 1) % turns.Length];
 
         AutostartBox.IsChecked = Registry.CurrentUser.OpenSubKey(RunKey)?.GetValue(RunValue) != null;
         if (AutostartBox.IsChecked == true) SetAutostart(true); // the exe may have moved since
@@ -182,7 +186,7 @@ public partial class MainWindow : Window
         Status.Foreground = problem != null ? Warning : (Brush)FindResource("Dim");
         var failed = app.Jobs.FirstOrDefault(j => j.LastResult.StartsWith("Failed"));
         var tip = "Backup Labs · " + (failed != null ? $"{failed.Name}: {failed.LastResult}" : "all good");
-        tray.Text = tip.Length > 127 ? tip[..127] : tip; // NotifyIcon's limit
+        TrayText(tip);
     }
 
     static string? Problem(Job j) =>
@@ -820,6 +824,7 @@ public partial class MainWindow : Window
         Status.Text = "Counting files…";
         UpdateJobStatuses();
         Refresh();
+        Spin(j.Name + ": running…");
         Store.Log(start);
         IProgress<(double f, string t)> p = new Progress<(double f, string t)>(x =>
         {
@@ -837,6 +842,7 @@ public partial class MainWindow : Window
         RunButton.Content = "Back up now";
         RestoreOpenButton.IsEnabled = true;
         ProgressLine.Visibility = Visibility.Collapsed;
+        Spin(null);
         UpdateJobStatuses();
         Refresh();
     }
@@ -1284,6 +1290,43 @@ public partial class MainWindow : Window
     }
 
     // ---- window and tray ----
+
+    void TrayText(string tip) => tray.Text = tip.Length > 127 ? tip[..127] : tip; // NotifyIcon's limit
+
+    /// While something runs, the tray icon's arrow turns and its tooltip says what; null when it ended (Refresh writes the
+    /// tooltip again). With Windows' animation effects off, the arrow stands turned halfway instead.
+    void Spin(string? what)
+    {
+        if (what == null) { spin.Stop(); tray.Icon = icon; return; }
+        turns ??= Turns();
+        turn = 0;
+        TrayText("Backup Labs · " + what);
+        if (SystemParameters.ClientAreaAnimation) spin.Start(); else tray.Icon = turns[turns.Length / 2];
+    }
+
+    // app.ico drawn again with its arrow turned, a full circle in the direction it points. Measures are the 256 px icon's.
+    // Made once and kept, so the icon handles need no freeing.
+    static Drawing.Icon[] Turns() => Enumerable.Range(0, 12).Select(n =>
+    {
+        using var bmp = new Drawing.Bitmap(32, 32);
+        using var g = Drawing.Graphics.FromImage(bmp);
+        g.SmoothingMode = Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+        g.ScaleTransform(32 / 256f, 32 / 256f);
+        using var tile = new Drawing.Drawing2D.GraphicsPath();
+        foreach (var (x, y, from) in new[] { (0, 0, 180), (144, 0, 270), (144, 144, 0), (0, 144, 90) }) tile.AddArc(x, y, 112, 112, from, 90);
+        using var fill = new Drawing.Drawing2D.LinearGradientBrush(new Drawing.Point(0, 0), new Drawing.Point(256, 256), Drawing.Color.FromArgb(0x63, 0x66, 0xF1), Drawing.Color.FromArgb(0xD9, 0x46, 0xEF));
+        g.FillPath(fill, tile);
+        using var hands = new Drawing.Pen(Drawing.Color.White, 21) { StartCap = Drawing.Drawing2D.LineCap.Round, EndCap = Drawing.Drawing2D.LineCap.Round, LineJoin = Drawing.Drawing2D.LineJoin.Round };
+        g.DrawLines(hands, new Drawing.Point[] { new(128, 84), new(128, 134), new(160, 156) });
+        g.TranslateTransform(128, 131);
+        g.RotateTransform(-30 * n);
+        using var ink = new Drawing.SolidBrush(Drawing.Color.FromArgb(0x17, 0x0E, 0x28));
+        using var ring = new Drawing.Pen(ink, 33) { StartCap = Drawing.Drawing2D.LineCap.Round };
+        g.DrawArc(ring, -83, -83, 166, 166, 146, -290);
+        g.FillPolygon(ink, new Drawing.Point[] { new(-70, -82), new(-108, -34), new(-52, -26) });
+        return Drawing.Icon.FromHandle(bmp.GetHicon());
+    }).ToArray();
 
     // The window opens where it was last closed, at its size, maximized if it was; centered the first time, and
     // when its title bar would be off every screen now (a monitor unplugged since).

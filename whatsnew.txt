@@ -2,6 +2,11 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.10.5 | 2026-12-24 | The tray icon shows when it works
+- **The arrow in the tray icon turns while a backup runs**, and stands still again when it ends. It turns during a restore or a drive clone too.
+- The icon's tooltip says what is running, with the job's name.
+- With animation effects off in Windows, the arrow stands turned halfway instead of moving.
+
 ## 1.10.4 | 2026-12-23 | A backup that waits for its drive
 - **A backup that is due while its drive is away waits for it** and runs when the drive is back. Backup Labs says so once, instead of trying again every 30 minutes.
 - **Skip this one** gives up on the backup that is due; the next one runs at its usual time. A backup you cancel stays cancelled after a restart too.

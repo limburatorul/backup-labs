@@ -199,6 +199,7 @@ public partial class MainWindow
         CloneStatus.Foreground = (Brush)FindResource("Dim");
         CloneStatus.Text = "Waiting for administrator permission…";
         UpdateClone();
+        Spin("cloning a drive…");
         IProgress<(double f, string t)> p = new Progress<(double f, string t)>(x => { CloneProgress.Value = x.f; CloneStatus.Text = $"{x.f:P0}  ·  {x.t}"; });
         var id = cloneId = "clone-" + Guid.NewGuid().ToString("N")[..12];
         Store.Log($"Clone started: {r.Mode} {(r.Mode == "ImageToDisk" ? r.SourceImage : "Disk " + r.SourceDisk)} → {(r.Mode == "DiskToImage" ? r.TargetImage : "Disk " + r.TargetDisk)}{(r.UsedOnly ? ", used space only" : "")}");
@@ -229,6 +230,8 @@ public partial class MainWindow
         cts = null;
         cloning = false;
         cloneId = null;
+        Spin(null);
+        Refresh();
         foreach (var c in new UIElement[] { CloneBackButton, CloneRefreshButton, CloneModeBar, SourceDisks, TargetDisks, ImageInRow, ImageOutRow, CopyRow, CloneVerify, CloneGrow, CloneOpenButton })
             c.IsEnabled = true;
         CloneProgress.Visibility = Visibility.Collapsed;
