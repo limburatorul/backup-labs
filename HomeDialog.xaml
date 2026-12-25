@@ -17,6 +17,20 @@
         <TextBlock Text="Code from your authenticator app" Foreground="{StaticResource Dim}" Margin="0,12,0,4"/>
         <TextBox x:Name="CodeBox" AutomationProperties.Name="Code from your authenticator app"/>
       </StackPanel>
+      <StackPanel x:Name="ListRows" Visibility="Collapsed">
+        <TextBlock Text="Apps to back up" Foreground="{StaticResource Dim}" Margin="0,16,0,4"/>
+        <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="10" Padding="6">
+          <ListBox x:Name="AppList" Background="Transparent" BorderThickness="0" MaxHeight="220" AutomationProperties.Name="Apps to back up">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <CheckBox Content="{Binding Name}" IsChecked="{Binding Ticked}" AutomationProperties.Name="{Binding Name}"/>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+        <TextBlock Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,8,0,0"
+                   Text="An app that gets its first backup in Homeport later is taken along by itself."/>
+      </StackPanel>
       <TextBlock x:Name="Status" Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,14,0,0"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
         <Button Content="Cancel" Margin="0,0,10,0" IsCancel="True"/>

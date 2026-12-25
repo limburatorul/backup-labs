@@ -698,7 +698,11 @@ if (system != null)
     FetchAll().GetAwaiter().GetResult(); FetchAll().GetAwaiter().GetResult();
     var stack = Path.Combine(folder, "paper.tar.gz");
     Check(sent == 2 && File.ReadAllText(stack) == "first" && File.Exists(Path.Combine(folder, "paper (container).tar.gz")) && new DateTimeOffset(File.GetLastWriteTimeUtc(stack)).ToUnixTimeMilliseconds() == 1798227240000
-          && Homeport.Count(link).GetAwaiter().GetResult() == 2, "Homeport: each app's newest backup is fetched once, with the time it was made");
+          && Homeport.Apps(link).GetAwaiter().GetResult() is [("s-paper", "paper", 5), ("c-paper", "paper (container)", 5)], "Homeport: each app's newest backup is fetched once, with the time it was made");
+    link.Skip = new() { "c-paper" };
+    FetchAll().GetAwaiter().GetResult();
+    Check(sent == 2 && File.Exists(stack) && !File.Exists(Path.Combine(folder, "paper (container).tar.gz")), "Homeport: an app that was unticked isn't fetched and leaves the folder");
+    link.Skip = new();
     sentBytes = "cut"; files = App("s-paper", 1798313640000, 6);
     Check(Said(FetchAll) is string cut && cut.Contains("before its end") && File.ReadAllText(stack) == "first", "Homeport: a download cut short fails the run and leaves the earlier file");
     sentBytes = "second";

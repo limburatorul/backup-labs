@@ -408,21 +408,23 @@ public partial class MainWindow : Window
         AddSources(new[] { NetLabs.HomeFolder(new Uri(link.Address)) });
     }
 
-    /// A Homeport server's apps. What it has is fetched at each run; here only whether there is something to fetch is said.
-    async void Homeport_Click(object sender, RoutedEventArgs e)
+    /// A Homeport server's apps, fetched at each run. Opens on the server selected in the list, or the one added last.
+    void Homeport_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new HomeDialog(this, homeport: true);
-        if (dlg.ShowDialog() != true || dlg.Link is not HomeLink link) return;
+        var before = app.Homeports.LastOrDefault(h => Homeport.FolderFor(new Uri(h.Address)) == SourceList.SelectedItem as string) ?? app.Homeports.LastOrDefault();
+        var dlg = new HomeDialog(this, homeport: true, before: before);
+        var added = dlg.ShowDialog() == true;
+        if (dlg.Link is not HomeLink link) return;
+        if (!added)
+        {
+            // cancelled after a new key was made: Homeport dropped the earlier one, so a server in use takes the new one
+            if (app.Homeports.FirstOrDefault(h => h.Address == link.Address) is HomeLink used) { used.Key = link.Key; Save(); }
+            return;
+        }
         app.Homeports.RemoveAll(h => h.Address == link.Address);
         app.Homeports.Add(link);
         AddSources(new[] { Homeport.FolderFor(new Uri(link.Address)) }); // saves too
-        Store.Log($"Homeport at {new Uri(link.Address).Authority}: connected");
-        try
-        {
-            if (await Homeport.Count(link) == 0) MessageBox.Show(this, "Homeport has no backups yet. Open it, right-click an app, choose Backups… and turn on “Back up every day”: "
-                    + "this job then takes along the newest one of each app.", "Homeport", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-        catch (InvalidOperationException x) { Status.Text = x.Message; Status.Foreground = Warning; }
+        Store.Log($"Homeport at {new Uri(link.Address).Authority}: connected" + (link.Skip.Count > 0 ? $", without {string.Join(", ", link.Skip.Select(k => k[2..]))}" : ""));
     }
 
     /// The connect dialog; its key replaces one kept for the same address.

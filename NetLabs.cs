@@ -19,6 +19,8 @@ public sealed class HomeLink
 {
     public string Address { get; set; } = "";
     public string Key { get; set; } = "";
+    /// The Homeport apps left out, by its key for them; the others, those added there later too, are taken.
+    public List<string> Skip { get; set; } = new();
 }
 
 /// What Net Labs keeps away from plain files is backed up as files: before each run they are written into a folder of

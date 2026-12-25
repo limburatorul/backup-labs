@@ -42,12 +42,14 @@ static class Homeport
         return link;
     }
 
-    /// How many apps have a backup there.
-    public static async Task<int> Count(HomeLink link)
+    /// The apps that have a backup there: Homeport's key for each, its name and the size of its newest backup.
+    public static async Task<List<(string Key, string Name, long Size)>> Apps(HomeLink link)
     {
         var address = new Uri(link.Address);
         using var list = await Send(address, HttpMethod.Get, "api/backups", Crypto.Unprotect(link.Key), null);
-        return (await Json(address, list)).GetProperty("apps").EnumerateArray().Count(a => a.GetProperty("files").GetArrayLength() > 0);
+        return (await Json(address, list)).GetProperty("apps").EnumerateArray()
+            .Where(a => a.GetProperty("files").GetArrayLength() > 0 && FileFor(a.GetProperty("key").GetString()!) != null)
+            .Select(a => (a.GetProperty("key").GetString()!, FileFor(a.GetProperty("key").GetString()!)![..^Ending.Length], a.GetProperty("files")[0].GetProperty("size").GetInt64())).ToList();
     }
 
     public static async Task Refresh(IEnumerable<string> sources, List<HomeLink> links, Action<double, string> progress, CancellationToken ct)
@@ -73,7 +75,7 @@ static class Homeport
             var id = app.GetProperty("key").GetString()!;
             if (app.GetProperty("files").EnumerateArray().FirstOrDefault() is not { ValueKind: JsonValueKind.Object } newest) continue;
             var remote = newest.GetProperty("file").GetString()!;
-            if (FileFor(id) is not string name) continue;
+            if (FileFor(id) is not string name || link.Skip.Contains(id)) continue;
             var file = new FileInfo(Path.Combine(folder, name));
             var (made, size) = (DateTimeOffset.FromUnixTimeMilliseconds(newest.GetProperty("t").GetInt64()).UtcDateTime, newest.GetProperty("size").GetInt64());
             keep.Add(name);
@@ -100,7 +102,7 @@ static class Homeport
             File.SetLastWriteTimeUtc(part, made);
             File.Move(part, file.FullName, true);
         }
-        // an app whose backups were deleted in Homeport leaves the folder, so it leaves the next backups too
+        // an app unticked here, or whose backups were deleted in Homeport, leaves the folder, so it leaves the next backups too
         foreach (var f in Directory.EnumerateFiles(folder, "*" + Ending)) if (!keep.Contains(Path.GetFileName(f))) File.Delete(f);
     }
 
