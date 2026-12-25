@@ -660,6 +660,57 @@ if (system != null)
     Check(Store.Load().Jobs[0].Exclude.Contains(art[0]), "done once: the same path added back by hand later stays");
 }
 
+// ---- Homeport: the newest backup of each app fetched once, nothing half-fetched kept, nothing written outside the folder ----
+{
+    using var web = new System.Net.HttpListener();
+    var port = new Random().Next(20000, 60000);
+    web.Prefixes.Add($"http://127.0.0.1:{port}/");
+    web.Start();
+    string files = "", sentBytes = "first", key = "hpb_x";
+    int sent = 0;
+    _ = Task.Run(async () =>
+    {
+        while (web.IsListening)
+        {
+            System.Net.HttpListenerContext x;
+            try { x = await web.GetContextAsync(); } catch { return; }
+            var path = x.Request.Url!.AbsolutePath;
+            var auth = x.Request.Headers["Authorization"];
+            var (code, body) = path == "/api/backups/key" ? auth == "Bearer p%20w" ? (200, $"{{\"key\":\"{key}\"}}") : (401, "{\"error\":\"Wrong password\"}")
+                : auth != "Bearer hpb_x" ? (401, "{\"error\":\"This key is no longer accepted\"}")
+                : path == "/api/backups" ? (200, $"{{\"apps\":[{files}]}}") : (200, sentBytes);
+            if (path.EndsWith(".tar.gz")) sent++;
+            x.Response.StatusCode = code;
+            x.Response.OutputStream.Write(System.Text.Encoding.UTF8.GetBytes(body));
+            x.Response.Close();
+        }
+    });
+    string App(string id, long t, int size) => $"{{\"key\":\"{id}\",\"name\":\"n\",\"files\":[{{\"file\":\"2026-12-25_03-00-00.tar.gz\",\"t\":{t},\"size\":{size}}},{{\"file\":\"old\",\"t\":1,\"size\":1}}]}}";
+    string? Said(Func<Task> what) { try { what().GetAwaiter().GetResult(); return null; } catch (InvalidOperationException e) { return e.Message; } }
+    var at = new Uri($"http://127.0.0.1:{port}/");
+    Check(Said(() => Homeport.Connect(at, "no")) == "Wrong password", "Homeport: a wrong password is said");
+    var link = Homeport.Connect(at, "p w").GetAwaiter().GetResult();
+    var folder = Homeport.FolderFor(at);
+    Task FetchAll() => Homeport.Refresh(new[] { folder, @"D:\Photos" }, new List<HomeLink> { link }, (_, _) => { }, default);
+    Check(Homeport.Is(folder) && !Homeport.Is(Homeport.Root) && !Homeport.Is(@"D:\Photos") && Databases.Label(folder) == $"Homeport at 127.0.0.1:{port} (its apps)" && !link.Key.Contains("hpb_"),
+          "Homeport: its folder is known and named, the key is kept protected");
+    files = App("s-paper", 1798227240000, 5) + "," + App("c-paper", 1798227240000, 5) + ",{\"key\":\"s-none\",\"name\":\"n\",\"files\":[]}";
+    FetchAll().GetAwaiter().GetResult(); FetchAll().GetAwaiter().GetResult();
+    var stack = Path.Combine(folder, "paper.tar.gz");
+    Check(sent == 2 && File.ReadAllText(stack) == "first" && File.Exists(Path.Combine(folder, "paper (container).tar.gz")) && new DateTimeOffset(File.GetLastWriteTimeUtc(stack)).ToUnixTimeMilliseconds() == 1798227240000
+          && Homeport.Count(link).GetAwaiter().GetResult() == 2, "Homeport: each app's newest backup is fetched once, with the time it was made");
+    sentBytes = "cut"; files = App("s-paper", 1798313640000, 6);
+    Check(Said(FetchAll) is string cut && cut.Contains("before its end") && File.ReadAllText(stack) == "first", "Homeport: a download cut short fails the run and leaves the earlier file");
+    sentBytes = "second";
+    FetchAll().GetAwaiter().GetResult();
+    Check(File.ReadAllText(stack) == "second" && Directory.GetFiles(folder, "*.gz").Length == 1 && Directory.GetFiles(folder, "*.part").Length == 0, "Homeport: a newer backup replaces it, an app gone from Homeport leaves the folder");
+    Check(Homeport.FileFor(@"s-..\..\x") == null && Homeport.FileFor("s-../x") == null && Homeport.FileFor("s-a\n") == null, "Homeport: a name that would reach outside the folder is refused");
+    link.Key = Crypto.Protect("hpb_gone");
+    Check(Said(FetchAll)?.Contains("add it again") == true && File.Exists(stack), "Homeport: a key taken away is said, and nothing is deleted");
+    web.Stop();
+    Check(Said(FetchAll)?.Contains("doesn't answer") == true, "Homeport: a server that is off is said");
+}
+
 // ---- Net Labs: addresses read as Net Labs reads them, and the folders its settings are written into ----
 {
     Check(NetLabs.Address("192.168.1.10")?.ToString() == "http://192.168.1.10:3000/" && NetLabs.Address("nas.local:8080")?.ToString() == "http://nas.local:8080/"

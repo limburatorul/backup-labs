@@ -408,6 +408,23 @@ public partial class MainWindow : Window
         AddSources(new[] { NetLabs.HomeFolder(new Uri(link.Address)) });
     }
 
+    /// A Homeport server's apps. What it has is fetched at each run; here only whether there is something to fetch is said.
+    async void Homeport_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new HomeDialog(this, homeport: true);
+        if (dlg.ShowDialog() != true || dlg.Link is not HomeLink link) return;
+        app.Homeports.RemoveAll(h => h.Address == link.Address);
+        app.Homeports.Add(link);
+        AddSources(new[] { Homeport.FolderFor(new Uri(link.Address)) }); // saves too
+        Store.Log($"Homeport at {new Uri(link.Address).Authority}: connected");
+        try
+        {
+            if (await Homeport.Count(link) == 0) MessageBox.Show(this, "Homeport has no backups yet. Open it, right-click an app, choose Backups… and turn on “Back up every day”: "
+                    + "this job then takes along the newest one of each app.", "Homeport", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (InvalidOperationException x) { Status.Text = x.Message; Status.Foreground = Warning; }
+    }
+
     /// The connect dialog; its key replaces one kept for the same address.
     HomeLink? ConnectHome(string? address, string? why)
     {
@@ -769,7 +786,7 @@ public partial class MainWindow : Window
         foreach (var w in watchers) w.Dispose();
         watchers.Clear();
         foreach (var j in app.Jobs.Where(j => j.RealTime))
-            foreach (var src in j.Sources.Where(s => Path.Exists(s) && !NetLabs.Is(s) && !Databases.Is(s))) // Net Labs' and the databases' folders change only as a run writes them
+            foreach (var src in j.Sources.Where(s => Path.Exists(s) && !NetLabs.Is(s) && !Databases.Is(s) && !Homeport.Is(s))) // Net Labs', the databases' and Homeport's folders change only as a run writes them
             {
                 // a single file is watched through its folder, by name
                 bool file = File.Exists(src);
@@ -883,6 +900,7 @@ public partial class MainWindow : Window
         {
             await NetLabs.Refresh(j.Sources, app.Homes);
             await Databases.Refresh(j.Sources, app.Databases, progress, token);
+            await Homeport.Refresh(j.Sources, app.Homeports, progress, token);
             var o = j.Options();
             var r = j.OpenFiles ? await RunElevated(j, progress, token) : await Task.Run(() => Engine.Run(o, Store.Log, progress, token));
             j.LastRun = DateTime.Now;
@@ -1197,6 +1215,8 @@ public partial class MainWindow : Window
             var r = await Task.Run(() => Engine.Restore(snap.Path, into, password, Store.Log, progress, token));
             note = $"Restored {r.Copied:N0} files ({Size(r.BytesCopied)}), {r.Linked:N0} already up to date"
                  + (r.Failed > 0 ? $", {r.Failed:N0} failed (see Log)" : "");
+            if (into == null && j.Sources.FirstOrDefault(Homeport.Is) is string port)
+                note += $". Homeport's apps: open Homeport, Backups…, Restore from a file…, and choose the app's file in {port}";
             // back in their places, Net Labs' files go on to where they came from (PutBackNetLabs asks first)
             if (into == null)
                 netLabs = (await Task.Run(() => Engine.Find(new[] { snap.Path }, "netlabs-", password, CancellationToken.None)))

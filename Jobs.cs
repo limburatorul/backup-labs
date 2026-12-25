@@ -65,6 +65,7 @@ public sealed class AppSettings
     public bool TimedSchedules { get; set; }          // false in a file from 1.4.0 or older: see Store.Parse
     public bool ShelfArtKept { get; set; }            // false in a file from 1.6.2 or older: see Store.Load
     public List<HomeLink> Homes { get; set; } = new(); // the Net Labs Home servers jobs back up (NetLabs.cs)
+    public List<HomeLink> Homeports { get; set; } = new(); // the Homeport servers whose apps jobs back up (Homeport.cs)
     public List<DbLink> Databases { get; set; } = new(); // the database servers jobs back up (Databases.cs)
     public double[]? Window { get; set; }             // the window's left, top, width, height when last closed (not maximized)
     public bool Maximized { get; set; }

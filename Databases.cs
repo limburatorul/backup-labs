@@ -58,6 +58,7 @@ static class Databases
     /// "MySQL at db.local (shop, blog)" for a source list row; Net Labs' folders and other paths as NetLabs.Label gives them.
     public static string Label(string source)
     {
+        if (Homeport.Is(source)) return Homeport.Label(source);
         if (!Is(source)) return NetLabs.Label(source);
         var m = ReadMarker(source);
         return m == null ? source : $"{Name(m.Kind)} at {m.Server} ({string.Join(", ", m.Names)})";

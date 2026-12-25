@@ -87,19 +87,20 @@
                 <Button x:Name="RemoveButton" Content="Remove" Margin="0,0,8,0" IsEnabled="False" Click="Remove_Click"/>
                 <Button Content="Add folders…" Margin="0,0,8,0" Click="Add_Click"/>
                 <Button Content="Add files…" Margin="0,0,8,0" Click="AddFiles_Click"/>
-                <Button x:Name="NetLabsButton" Content="Net Labs…" Click="NetLabs_Click"
-                        ToolTip="Net Labs' settings on this PC, or a Net Labs Home server's: its filters, lists and the rest">
+                <Button x:Name="NetLabsButton" Content="Net Labs, Homeport…" Click="NetLabs_Click"
+                        ToolTip="Net Labs' settings on this PC, or a Net Labs Home server's: its filters, lists and the rest. The apps on a Homeport server: their settings and files">
                   <Button.ContextMenu>
                     <ContextMenu>
                       <MenuItem x:Name="NetLabsPcItem" Header="Net Labs on this PC" Click="NetLabsPc_Click"/>
                       <MenuItem Header="Net Labs Home…" Click="NetLabsHome_Click"/>
+                      <MenuItem Header="Homeport's apps…" Click="Homeport_Click"/>
                     </ContextMenu>
                   </Button.ContextMenu>
                 </Button>
                 <Button Content="Databases…" Margin="8,0,0,0" Click="Databases_Click"
                         ToolTip="MySQL, MariaDB, SQL Server or PostgreSQL databases, saved as files before each backup"/>
               </StackPanel>
-              <TextBlock Text="FOLDERS AND FILES TO BACK UP" Style="{StaticResource Eyebrow}" VerticalAlignment="Bottom"/>
+              <TextBlock Text="TO BACK UP" Style="{StaticResource Eyebrow}" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
             <Border Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="14" Padding="6">
               <Grid>

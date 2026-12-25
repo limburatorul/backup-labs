@@ -6,14 +6,22 @@ using System.Windows.Media;
 
 namespace Backup;
 
-// "Net Labs Home…": its address and password, then a key made on it (NetLabs.Connect). Link is the result.
+// "Net Labs Home…" and "Homeport…": the server's address and password, then a key made on it (Connect). Link is the result.
 public partial class HomeDialog : Window
 {
     public HomeLink? Link { get; private set; }
+    readonly bool homeport;
 
-    public HomeDialog(Window owner, string? address = null, string? why = null)
+    public HomeDialog(Window owner, string? address = null, string? why = null, bool homeport = false)
     {
         InitializeComponent();
+        if (this.homeport = homeport)
+        {
+            Title = "Homeport";
+            Heading.Text = "Back up Homeport's apps";
+            About.Text = "The newest backup of each app on that server, settings and files. Homeport makes them: turn them on there, app by app, under Backups. "
+                       + "Backup Labs makes a key on it for this PC, which only reads backups; the password isn't kept.";
+        }
         Owner = owner;
         SourceInitialized += (_, _) => MainWindow.Glass(this);
         AddressBox.Text = address ?? "";
@@ -29,6 +37,12 @@ public partial class HomeDialog : Window
         Say("Connecting…", false);
         try
         {
+            if (homeport)
+            {
+                Link = await Homeport.Connect(address, PasswordBox.Password);
+                DialogResult = true;
+                return;
+            }
             var (needsSetup, twoStep) = await NetLabs.Ask(address);
             if (twoStep && CodeRow.Visibility != Visibility.Visible)
             {
