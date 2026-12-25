@@ -206,8 +206,8 @@
                   </StackPanel>
                 </Border>
                 <TextBlock Text="at" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                <TextBox x:Name="TimeBox" Width="72" FontFamily="{StaticResource Mono}" HorizontalContentAlignment="Center"
-                         AutomationProperties.Name="Time of day, 24-hour" ToolTip="24-hour time, like 21:30. If the PC is off then, the backup runs when it is next on."
+                <TextBox x:Name="TimeBox" Width="96" FontFamily="{StaticResource Mono}" HorizontalContentAlignment="Center"
+                         AutomationProperties.Name="Time of day" ToolTip="Like 9:30 PM or 21:30. If the PC is off then, the backup runs when it is next on."
                          LostFocus="TimeBox_LostFocus" KeyDown="TimeBox_KeyDown"/>
               </StackPanel>
             </StackPanel>

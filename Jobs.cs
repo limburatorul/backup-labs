@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -75,7 +76,7 @@ static class Store
     // Not moved by the Store copy: the website installer moves that data, and a move from inside the package would be virtualized.
     public static readonly string DataDir = Ecosystem.Packaged ? Path.Combine(Ecosystem.Root, "Backup Labs")
         : Ecosystem.DataFolder(Path.Combine(Ecosystem.AppData, "BackupLabs"), Path.Combine(Ecosystem.Root, "Backup Labs"));
-    static readonly string SettingsPath = Path.Combine(DataDir, "settings.json");
+    public static readonly string SettingsPath = Path.Combine(DataDir, "settings.json");
     public static readonly string LogPath = Path.Combine(DataDir, "backup.log");
     static readonly object LogLock = new();
 
@@ -200,6 +201,23 @@ public static class Schedule
     }
 }
 
+/// Times of day the way Windows is set to show them (Settings, Time & language, Region): 2:30 PM or 14:30.
+public static class Times
+{
+    public static string Show(DateTime t, string day = "d MMM", string time = "t") => t.ToString(day) + ", " + t.ToString(time);
+
+    /// Minutes after midnight, as text and back. What is typed may be in either form, whatever Windows uses: 9:30 PM, 9pm, 21:30, 21.
+    public static string Clock(int minutes) => DateTime.Today.AddMinutes(minutes).ToString("t");
+
+    public static int? Minutes(string typed)
+    {
+        foreach (var culture in new[] { CultureInfo.CurrentCulture, CultureInfo.InvariantCulture })
+            if (DateTime.TryParseExact(typed, ["t", "H:mm", "%H", "h:mm tt", "h:mmtt", "h tt", "htt"], culture, DateTimeStyles.AllowWhiteSpaces, out var t))
+                return t.Hour * 60 + t.Minute;
+        return null;
+    }
+}
+
 /// The tray icon's tooltip while nothing runs: the backups that need a look, or else how the last one went and when the
 /// next one is. The important part comes first, as Windows shows 127 characters of it.
 public static class TrayTip
@@ -211,7 +229,6 @@ public static class TrayTip
         if (jobs.Count == 0) return "No backup set up yet";
 
         string Named(Job j, string text) => all.Count > 1 ? $"{j.Name}: {text}" : char.ToUpper(text[0]) + text[1..];
-        string At(DateTime t) => t.ToString("d MMM, HH:mm");
         DateTime? Due(Job j) => problem(j) != null || Schedule.Next(j.IntervalHours, j.At, j.Day, j.LastRun, j.Since) is not DateTime d ? null
             : d < j.RetryAfter ? j.RetryAfter : d;
         // a job set to run when its drive is plugged in expects the drive to be away
@@ -220,14 +237,14 @@ public static class TrayTip
         (string What, string Detail)? Trouble(Job j) =>
             problem(j) is string p ? ("can't run", p)
             : !j.OnDriveConnected && Away(j) ? ("waiting for its drive", $"{Path.GetPathRoot(j.Destination)} isn't connected. The backup runs when it's back.")
-            : j.LastResult.StartsWith("Failed") ? ("last backup failed", (Due(j) is DateTime d && d > now ? $"Next try {At(d)}\n" : "") + j.LastResult["Failed: ".Length..])
-            : j.LastResult.Contains("skipped") ? ("last backup done, " + j.LastResult[(j.LastResult.LastIndexOf(", ") + 2)..], $"{At(j.LastRun ?? now)}\n{Next()}")
+            : j.LastResult.StartsWith("Failed") ? ("last backup failed", (Due(j) is DateTime d && d > now ? $"Next try {Times.Show(d)}\n" : "") + j.LastResult["Failed: ".Length..])
+            : j.LastResult.Contains("skipped") ? ("last backup done, " + j.LastResult[(j.LastResult.LastIndexOf(", ") + 2)..], $"{Times.Show(j.LastRun ?? now)}\n{Next()}")
             : null;
 
         string Next()
         {
             if (jobs.Where(j => Due(j) != null && !Away(j)).MinBy(Due) is { } j)
-                return "Next " + (all.Count > 1 ? j.Name + ", " : "") + (Due(j) <= now ? "within a minute" : At(Due(j)!.Value)) + (j.RealTime ? ", or on changes" : "");
+                return "Next " + (all.Count > 1 ? j.Name + ", " : "") + (Due(j) <= now ? "within a minute" : Times.Show(Due(j)!.Value)) + (j.RealTime ? ", or on changes" : "");
             return jobs.Any(j => j.RealTime) ? "Next on changes" : jobs.Any(j => j.OnDriveConnected) ? "Next when the drive is plugged in" : "Next only when you start it";
         }
 
@@ -239,8 +256,8 @@ public static class TrayTip
         if (ran.Count == 0) return "No backup made yet\n" + Next();
         var last = ran.MaxBy(j => j.LastAttempt ?? j.LastRun ?? default)!;
         if (last.LastResult.StartsWith("Cancelled"))
-            return Named(last, "last backup cancelled") + (last.LastRun is DateTime good ? $"\nLast good one {At(good)}" : "") + "\n" + Next();
+            return Named(last, "last backup cancelled") + (last.LastRun is DateTime good ? $"\nLast good one {Times.Show(good)}" : "") + "\n" + Next();
         return (jobs.Count > 1 && jobs.All(j => j.LastRun != null && !j.LastResult.StartsWith("Cancelled")) ? "All backups successful" : "Last backup successful")
-            + $"\n{(all.Count > 1 ? last.Name + ", " : "")}{At(last.LastRun!.Value)}\n{Next()}" + (unpluggable(last) ? "\nSafe to unplug the drive" : "");
+            + $"\n{(all.Count > 1 ? last.Name + ", " : "")}{Times.Show(last.LastRun!.Value)}\n{Next()}" + (unpluggable(last) ? "\nSafe to unplug the drive" : "");
     }
 }

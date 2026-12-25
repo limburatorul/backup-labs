@@ -5,6 +5,8 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -17,6 +19,16 @@ static class Program
 {
     /// The running app's mutex; with ".Show", the event that wakes it.
     public static string Instance => @"Local\limburatorul.BackupLabs" + (Ecosystem.TestRoot == null ? "" : ".Test");
+
+    /// Exists while a backup, a restore or a clone runs: the installer, which stops the app, waits for its end
+    /// or refuses to start (PrepareToInstall in installer\BackupLabs.iss). For the whole PC and open to everyone, as the installer stops every
+    /// user's copy and may run as another user, the administrator.
+    public static Mutex BusyMark()
+    {
+        var access = new MutexSecurity();
+        access.AddAccessRule(new MutexAccessRule(new SecurityIdentifier(WellKnownSidType.WorldSid, null), MutexRights.FullControl, AccessControlType.Allow));
+        return MutexAcl.Create(false, Instance.Replace("Local", "Global") + ".Busy", out _, access);
+    }
 
     [STAThread]
     static int Main(string[] args)
@@ -148,6 +160,7 @@ static class Elevated
 
     static int Serve(string id, string what, Func<Action<double, string>, CancellationToken, Outcome> work)
     {
+        using var busy = Program.BusyMark(); // of its own: this copy can outlive the app
         using var cts = new CancellationTokenSource();
         using var watch = new Timer(_ => { if (File.Exists(FileFor(id, "cancel"))) cts.Cancel(); }, null, 500, 500);
         Outcome outcome;

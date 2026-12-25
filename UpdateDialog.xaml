@@ -15,7 +15,7 @@
           <Button x:Name="UpdateButton" Style="{StaticResource Primary}" Content="Update now" Click="Update_Click"/>
         </StackPanel>
         <TextBlock x:Name="Status" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,12,0"
-                   TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
+                   TextWrapping="Wrap" Typography.NumeralAlignment="Tabular"/>
       </DockPanel>
       <ProgressBar x:Name="DownloadBar" DockPanel.Dock="Bottom" Visibility="Collapsed" Margin="0,14,0,0" AutomationProperties.Name="Download progress"/>
 

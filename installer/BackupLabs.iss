@@ -165,6 +165,15 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
+  { Stopping the app would cut off its backup, restore or clone. The app holds this while one runs (Program.BusyMark);
+    the app's own update (/WAIT=1) waits for its end, any other install ends here, with nothing changed. }
+  if ExpandConstant('{param:wait|0}') = '1' then
+    while CheckForMutexes('Global\limburatorul.BackupLabs.Busy') do Sleep(1000);
+  if CheckForMutexes('Global\limburatorul.BackupLabs.Busy') then
+  begin
+    Result := 'Backup Labs is running a backup, a restore or a clone. Wait for it to finish, then run Setup again.';
+    Exit;
+  end;
   StopApp();
   MoveData();
   Result := '';

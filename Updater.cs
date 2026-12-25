@@ -18,9 +18,10 @@ namespace Backup;
 //   • "Later" silences that one version for this session only, and the manual check ignores it,
 //     because asking explicitly deserves an answer;
 //   • updating downloads the release's installer, checks its size and the SHA-256 GitHub publishes
-//     for it, then starts it through the shell, elevated (Backup Labs installs per machine since 1.6.0,
-//     in Program Files), and quits. The installer stops whatever is left of us and starts the new
-//     version when it is done; a "no" to the UAC prompt leaves this version running as it was.
+//     for it, then starts it through the shell. It asks for administrator rights (Backup Labs installs per
+//     machine since 1.6.0, in Program Files), waits for a running backup, restore or clone to end
+//     (Program.BusyMark), stops the app and starts the new version when it is done; a "no" to the UAC
+//     prompt leaves this version running as it was.
 public static class Updater
 {
     public const string Repo = "limburatorul/backup-labs";
@@ -118,11 +119,11 @@ public static class Updater
     }
 
     /// Starts the installer, which installs for every user and so asks Windows for permission (UAC), then stops this
-    /// app itself and starts the new version when it is done (its [Run] entry for a silent install). Throws
-    /// Win32Exception when the user says no; nothing has changed then. The caller quits right after.
-    public static void Install(string installer) =>
+    /// app itself and starts the new version when it is done (its [Run] entry for a silent install). The process ends with
+    /// the app still running when nothing was installed.
+    public static Process Install(string installer) =>
         // Not Verb = "runas": started elevated, Setup has no un-elevated user to go back to, and its runasoriginaluser restart
         // brought the app back as administrator (26.10.2026: File Labs, whose pipe then refused every hand-off). Setup asks for
         // elevation itself (PrivilegesRequired=admin, asInvoker manifest) and restarts the app as the user.
-        Process.Start(new ProcessStartInfo(installer, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART") { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo(installer, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /WAIT=1") { UseShellExecute = true })!;
 }

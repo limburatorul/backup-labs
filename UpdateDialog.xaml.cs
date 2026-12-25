@@ -31,12 +31,7 @@ public partial class UpdateDialog : Window
 
     async void Update_Click(object s, RoutedEventArgs e)
     {
-        // quitting mid-run would leave a half-made backup or a half-done restore
-        if (Application.Current.MainWindow is MainWindow { Busy: true })
-        {
-            Status.Text = "Wait for the running backup or restore to finish.";
-            return;
-        }
+        var main = (MainWindow)Application.Current.MainWindow;
         UpdateButton.IsEnabled = LaterButton.IsEnabled = false;
         DownloadBar.Visibility = Visibility.Visible;
         Status.Text = "Downloading…";
@@ -44,18 +39,14 @@ public partial class UpdateDialog : Window
         {
             var progress = new Progress<double>(p => { DownloadBar.Value = p; Status.Text = $"Downloading… {p * 100:0}%"; });
             var installer = await Updater.Download(release, progress, cancel.Token);
-            Status.Text = "Waiting for Windows' permission…";
-            try { Updater.Install(installer); }
-            catch (System.ComponentModel.Win32Exception) // "No" on the UAC prompt: this version goes on as it was
-            {
-                DownloadBar.Visibility = Visibility.Collapsed;
-                Status.Text = "Update not installed.";
-                UpdateButton.IsEnabled = LaterButton.IsEnabled = true;
-                return;
-            }
-            ((MainWindow)Application.Current.MainWindow).Exit(); // the installer replaces our files and starts the new version
+            // Windows asks right away, while the user is here; the installer then waits for whatever runs
+            Status.Text = main.Busy ? "Say Yes to Windows. It installs when the running backup, restore or clone ends." : "Waiting for Windows' permission…";
+            await main.InstallUpdate(installer);
+            DownloadBar.Visibility = Visibility.Collapsed;
+            Status.Text = "Update not installed.";
+            UpdateButton.IsEnabled = LaterButton.IsEnabled = true;
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException or System.ComponentModel.Win32Exception)
         {
             DownloadBar.Visibility = Visibility.Collapsed;
             Status.Text = ex.Message;

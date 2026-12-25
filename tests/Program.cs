@@ -423,7 +423,7 @@ Check(Kept(Ecosystem.StashJobId), "nor no file at all");
     };
     void Tip(string what, string expected, Job[] jobs, bool away = false, bool unplug = false)
     {
-        string D(int day, int h, int m) => new DateTime(2026, 12, day, h, m, 0).ToString("d MMM, HH:mm"); // month names follow Windows' language
+        string D(int day, int h, int m) => Times.Show(new DateTime(2026, 12, day, h, m, 0)); // month names follow Windows' language
         expected = expected.Replace("{last}", D(25, 12, 5)).Replace("{next}", D(26, 12, 0)).Replace("{retry}", D(25, 14, 30));
         var said = TrayTip.Text(jobs, today, j => Engine.Problem(j.Sources, j.Destination), _ => away, _ => unplug);
         Check(said == expected, $"tray, {what}: {said.Replace("\n", " | ")}");
@@ -452,6 +452,29 @@ Check(Kept(Ecosystem.StashJobId), "nor no file at all");
     Tip("cancelled", "Last backup cancelled\nLast good one {last}\nNext {next}", [Made("A", "Cancelled")]);
     Tip("the first one cancelled", "Last backup cancelled\nNext {next}", [With(Made("A", "Cancelled", false), j => j.Since = today)]);
     Tip("can't run", "Can't run\nChoose where the backups go.", [With(Made("A"), j => j.Destination = "")]);
+}
+// ---- 1.10.7: times as Windows shows them, typed in either form ----
+{
+    var mine = System.Globalization.CultureInfo.CurrentCulture;
+    void In(string name, Action check)
+    {
+        System.Globalization.CultureInfo.CurrentCulture = new(name, useUserOverride: false);
+        try { check(); } finally { System.Globalization.CultureInfo.CurrentCulture = mine; }
+    }
+    var at = new DateTime(2026, 12, 25, 14, 5, 9);
+    string Plain(string s) => s.Replace('\u202f', ' '); // the space some ICU versions put before PM
+    In("en-US", () => Check(Plain(Times.Show(at)) == "25 Dec, 2:05 PM" && Plain(Times.Show(at, "d MMMM yyyy", "T")) == "25 December 2026, 2:05:09 PM", "times: 2:05 PM where Windows uses a 12-hour clock"));
+    In("ro-RO", () => Check(Times.Show(at).EndsWith(", 14:05") && Times.Clock(65) is "01:05" or "1:05", "times: 14:05 where it uses a 24-hour one"));
+    foreach (var name in new[] { "en-US", "ro-RO" })
+        In(name, () => Check(new[] { ("9:30 PM", 1290), ("9:30pm", 1290), (" 9 pm ", 1260), ("9PM", 1260), ("21:30", 1290), ("21", 1260), ("9:05", 545), ("09:05", 545), ("0", 0), ("12 AM", 0), ("12:15 pm", 735) }
+            .All(c => Times.Minutes(c.Item1) == c.Item2) && new[] { "", "24", "25:00", "13 PM", "9:60", "noon" }.All(c => Times.Minutes(c) == null), $"times: typed either way in {name}, nonsense refused"));
+    var lost = System.Globalization.CultureInfo.GetCultures(System.Globalization.CultureTypes.SpecificCultures).Where(c =>
+    {
+        var ok = true;
+        In(c.Name, () => ok = new[] { 0, 65, 720, 1290 }.All(m => Times.Minutes(Times.Clock(m)) == m));
+        return !ok;
+    }).Select(c => c.Name).ToList();
+    Check(lost.Count == 0, $"times: what the time box shows reads back the same in every region {string.Join(" ", lost)}");
 }
 // ---- 1.6.0: every app's data in %APPDATA%\ProtagonistLabs; the apps job backs up that folder alone ----
 {

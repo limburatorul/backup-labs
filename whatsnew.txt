@@ -2,6 +2,13 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.10.7 | 2026-12-25 | Updates wait for your backup
+- **An update never cuts off a backup, a restore or a drive clone.** Windows asks for permission right after the download, while you are there; the update then waits for whatever is running to finish. Before, a scheduled backup that started during the download was interrupted.
+- The installer doesn't stop Backup Labs in the middle of a backup either, when you run it by hand.
+- Saying No to Windows' question leaves Backup Labs running. It used to close, and made no backups until it was started again.
+- **Times are shown the way Windows shows them**: 2:30 PM or 14:30, by your regional setting. You can type them either way.
+- **Start with Windows is on from the start in a new installation**, since scheduled backups need Backup Labs running. The checkbox in the main window turns it off. If you already have Backup Labs, your choice stays as it is.
+
 ## 1.10.6 | 2026-12-25 | A clock for backups, an arrow for restores
 - **The clock's hands turn in the tray icon during a backup or a drive clone.** The arrow, which points back in time, now turns only during a restore.
 - **The icon's tooltip says more than "all good"**: when the last backup was made, when the next one is due, and whether the drive is safe to unplug. It also says when a backup failed and why, was cancelled, skipped files or waits for its drive.

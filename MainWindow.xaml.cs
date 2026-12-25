@@ -31,7 +31,13 @@ public partial class MainWindow : Window
     readonly AppSettings app;
     Job job;                        // the one on screen
     Job? running;                   // the one backing up or restoring
-    CancellationTokenSource? cts;
+    CancellationTokenSource? cts    // the running backup's, restore's or clone's
+    {
+        get;
+        set { field = value; busyMark?.Dispose(); busyMark = value == null ? null : Program.BusyMark(); }
+    }
+    Mutex? busyMark;
+    bool updating;                  // the installer runs, and waits for its turn: no backup starts now
     string? note;                   // outcome of the last restore, shown until the next backup
     bool loading;                   // filling the editor: control events must not write back
     readonly List<FileSystemWatcher> watchers = new();
@@ -51,6 +57,7 @@ public partial class MainWindow : Window
     public MainWindow(EventWaitHandle show)
     {
         InitializeComponent();
+        var firstRun = !File.Exists(Store.SettingsPath);
         app = Store.Load();
         job = app.Jobs[0];
         PlaceWindow();
@@ -75,6 +82,9 @@ public partial class MainWindow : Window
         spin.Tick += (_, _) => tray.Icon = turns![turn = (turn + 1) % turns.Length];
 
         AutostartBox.IsChecked = Registry.CurrentUser.OpenSubKey(RunKey)?.GetValue(RunValue) != null;
+        // On from the very first start, as a schedule needs the app running. Not in the Store copy: there it is the user's to
+        // turn on. The settings are saved at once, so turning it off is never mistaken for another first start.
+        if (firstRun && !Ecosystem.Packaged) { AutostartBox.IsChecked = true; Store.Save(app); }
         if (AutostartBox.IsChecked == true) SetAutostart(true); // the exe may have moved since
         Bind(FormatBar, v => { job.Format = v; });
         Bind(CompressionPanel, v => job.Compression = Enum.Parse<CompressionLevel>(v));
@@ -129,7 +139,7 @@ public partial class MainWindow : Window
         Select(CompressionPanel, job.Compression.ToString());
         Select(IntervalPanel, job.IntervalHours.ToString());
         Select(DayPanel, ((int)job.Day).ToString());
-        TimeBox.Text = Clock(job.At);
+        TimeBox.Text = Times.Clock(job.At);
         Select(KeepBar, job.SmartKeep ? "Smart" : "Last");
         KeepBox.Text = job.Keep.ToString();
         ExcludeBox.Text = string.Join("; ", job.Exclude);
@@ -166,14 +176,14 @@ public partial class MainWindow : Window
         WhenRow.Visibility = timed ? Visibility.Visible : Visibility.Collapsed;
         DayBar.Visibility = job.IntervalHours == 168 ? Visibility.Visible : Visibility.Collapsed;
 
-        var last = job.LastRun is DateTime l ? l.ToString("d MMM, HH:mm") : "never";
+        var last = job.LastRun is DateTime l ? Times.Show(l) : "never";
         var when = new List<string>();
         var overdue = Overdue(job);
         var waiting = overdue && Drives.Missing(job);
         if (Schedule.Next(job.IntervalHours, job.At, job.Day, job.LastRun, job.Since) is DateTime due)
         {
             if (job.RetryAfter > due) due = job.RetryAfter;
-            when.Add(waiting ? "when the drive is connected" : due <= DateTime.Now ? "within a minute" : due.ToString(job.IntervalHours == 168 ? "ddd d MMM, HH:mm" : "d MMM, HH:mm"));
+            when.Add(waiting ? "when the drive is connected" : due <= DateTime.Now ? "within a minute" : Times.Show(due, job.IntervalHours == 168 ? "ddd d MMM" : "d MMM"));
         }
         if (job.RealTime) when.Add("on changes");
         if (job.OnDriveConnected && !waiting) when.Add("when the drive is plugged in");
@@ -196,7 +206,7 @@ public partial class MainWindow : Window
         foreach (var j in app.Jobs)
             j.Status = j == running ? "Running…"
                 : Problem(j) is string p ? p
-                : j.LastRun is DateTime l ? $"{l:d MMM, HH:mm} · {(j.LastResult.StartsWith("Failed") ? "failed" : j.LastResult.StartsWith("Cancelled") ? "cancelled" : "ok")}"
+                : j.LastRun is DateTime l ? $"{Times.Show(l)} · {(j.LastResult.StartsWith("Failed") ? "failed" : j.LastResult.StartsWith("Cancelled") ? "cancelled" : "ok")}"
                 : "Not backed up yet";
         JobList.Items.Refresh();
     }
@@ -221,19 +231,15 @@ public partial class MainWindow : Window
         if (j.LastRun == null) j.Since = DateTime.Now;
     }
 
-    static string Clock(int minutes) => $"{minutes / 60:00}:{minutes % 60:00}";
-
     void TimeBox_LostFocus(object sender, RoutedEventArgs e)
     {
-        // 24-hour time: 21:30, 9:05, or just 21
-        if (TimeSpan.TryParseExact(TimeBox.Text.Trim(), new[] { @"h\:mm", @"hh\:mm", "%h", "hh" }, CultureInfo.InvariantCulture, out var t)
-            && t < TimeSpan.FromDays(1) && (int)t.TotalMinutes != job.At)
+        if (Times.Minutes(TimeBox.Text) is int at && at != job.At)
         {
-            job.At = (int)t.TotalMinutes;
+            job.At = at;
             Rescheduled();
             Save();
         }
-        TimeBox.Text = Clock(job.At);
+        TimeBox.Text = Times.Clock(job.At);
         Refresh();
     }
 
@@ -746,7 +752,7 @@ public partial class MainWindow : Window
 
     void Pump()
     {
-        if (cts != null) return;
+        if (cts != null || updating) return;
         // said once, not at every check; a job set to run when its drive is plugged in expects the drive to be away
         foreach (var j in app.Jobs.Where(j => !j.ToldMissing && !j.OnDriveConnected && Overdue(j) && Drives.Missing(j)))
         {
@@ -980,7 +986,7 @@ public partial class MainWindow : Window
     public sealed record Snapshot(string Path)
     {
         public string Name => System.IO.Path.GetFileName(Path);
-        public string Label => When(Path, "d MMMM yyyy, HH:mm:ss");
+        public string Label => When(Path, d => Times.Show(d, "d MMMM yyyy", "T"));
         public bool Encrypted { get; } = Sealed(Path); // read once: it opens the file
         public string Detail => !Engine.IsArchive(Path) ? "folders" : (Encrypted ? "encrypted · " : "zip · ") + Size(new FileInfo(Path).Length);
     }
@@ -993,15 +999,15 @@ public partial class MainWindow : Window
     }
 
     // a backup opened from Explorer may have been renamed: then its name stands in for its date
-    static string When(string snapshot, string format) =>
-        Engine.IsStamp(Path.GetFileNameWithoutExtension(snapshot)) ? Engine.Date(snapshot).ToString(format) : Path.GetFileName(snapshot);
+    static string When(string snapshot, Func<DateTime, string> show) =>
+        Engine.IsStamp(Path.GetFileNameWithoutExtension(snapshot)) ? show(Engine.Date(snapshot)) : Path.GetFileName(snapshot);
 
     public sealed record VersionItem(FileVersion V)
     {
         public string Name => V.Name;
         public string Folder => System.IO.Path.GetDirectoryName(V.OriginalPath) ?? "";
-        public string When => V.Modified.ToString("d MMM yyyy, HH:mm");
-        public string Detail => $"{Size(V.Size)} · backup of {When(V.Snapshot, "d MMM")}";
+        public string When => Times.Show(V.Modified, "d MMM yyyy");
+        public string Detail => $"{Size(V.Size)} · backup of {When(V.Snapshot, d => d.ToString("d MMM"))}";
     }
 
     // A backup opened from Explorer, shown alone in the Restore panel wherever it is; null: the job's backups.
@@ -1149,6 +1155,7 @@ public partial class MainWindow : Window
                     "Restore", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             try
             {
+                using var busy = Program.BusyMark();
                 var to = Engine.RestoreFile(item.V, into, RestorePassword());
                 RestoreStatus.Text = "Restored to " + to;
                 Store.Log($"{(opened == null ? job : opener)?.Name ?? "Opened backup"}: restored {to} from {item.V.Snapshot}");
@@ -1184,6 +1191,7 @@ public partial class MainWindow : Window
         var progress = StartJob(j, true, $"{j.Name}: restore of {snap.Name} to {into ?? "original locations"} started");
         var token = cts!.Token;
         List<string> netLabs = new(), databases = new();
+        using var busy = Program.BusyMark(); // past EndJob: no update until the databases are back on their server too
         try
         {
             var r = await Task.Run(() => Engine.Restore(snap.Path, into, password, Store.Log, progress, token));
@@ -1226,6 +1234,7 @@ public partial class MainWindow : Window
     async Task<string?> CheckForUpdate(bool manual)
     {
         if (updateDialog != null) { updateDialog.Activate(); return null; }
+        if (updating) return manual ? "Installs when it's idle" : null; // its dialog was closed meanwhile
         if (Ecosystem.Packaged) return manual ? "The Microsoft Store keeps it up to date" : null;
         Updater.Release? release;
         try { release = await Updater.Check(manual); }
@@ -1239,6 +1248,25 @@ public partial class MainWindow : Window
         updateDialog.Closed += (_, _) => { Updater.Dismiss(release); updateDialog = null; };
         updateDialog.Show();
         return null;
+    }
+
+    /// Runs the downloaded installer, which waits for a running backup, restore or clone, stops this app and starts the new
+    /// version. So when this returns, nothing was installed (a "no" to Windows' permission, or a failed setup) and this
+    /// version goes on as it was.
+    internal async Task InstallUpdate(string installer)
+    {
+        updating = true;
+        KeepPlacement();
+        try
+        {
+            using var setup = Updater.Install(installer);
+            while (!setup.HasExited)
+            {
+                tray.Visible = Busy; // the installer ends the app abruptly, and the icon would stay behind
+                await Task.Delay(200);
+            }
+        }
+        finally { updating = false; tray.Visible = true; }
     }
 
     void WhatsNew_Click(object sender, RoutedEventArgs e) => WhatsNewWindow.Open(this);
