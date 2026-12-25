@@ -52,8 +52,8 @@ Screenshots, a comparison with other backup tools and the full guide: **[protago
 - **Homeport's apps:** "Net Labs, Homeport…", "Homeport's apps…" connects to a [Homeport](https://protagonistlabs.app/homeport/) server
   (1.0.13 or newer) with its address and admin password. Homeport makes the backups of its Docker apps, every day at the time set
   there; each run here fetches the newest one of every app and backs it up with the job. Backup Labs keeps a key that only reads
-  backups, not the password. Tick the
-  apps this PC takes; the choice can be changed later without the password. To put an app back: in Homeport, Backups…, Restore from a file….
+  backups, not the password. Tick the apps this PC takes; the choice can be changed later without the password.
+  To put an app back: in Homeport, Backups…, Restore from a file….
 - **Works with [SpaceScan](https://protagonistlabs.app/spacescan/?utm_source=github&utm_medium=readme&utm_campaign=backuplabs):**
   it names your backup folders and the folders you back up, backs a folder up from its row menu, and opens
   on a backup drive that's full.

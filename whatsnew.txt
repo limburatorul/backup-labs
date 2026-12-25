@@ -2,6 +2,11 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.12.0 | 2026-12-25 | Choose which Homeport apps to back up
+- **Tick the apps you want from a Homeport server.** After connecting, Backup Labs lists the apps that have a backup there, with their sizes. Before, it took all of them.
+- To change the choice later, open Net Labs, Homeport…, then Homeport's apps… again and leave the password empty. An unticked app is left out of the next backups; the earlier ones stay as they are.
+- An app that gets its first backup in Homeport later is taken along by itself.
+
 ## 1.11.0 | 2026-12-25 | Your Homeport server's apps
 - **Back up the apps of a Homeport server**, its Docker containers: choose Net Labs, Homeport…, then Homeport's apps…, and give the server's address and admin password. Each run fetches the newest backup of every app and backs it up with the rest of the job. Needs Homeport 1.0.13 or newer.
 - Homeport makes the backups: turn them on there, app by app, under Backups. To put an app back, choose Restore from a file… in the same place.
