@@ -413,6 +413,46 @@ Check(Kept(Ecosystem.StashJobId), "nor no file at all");
     Check(odd.At == 12 * 60 && odd.Day == DayOfWeek.Monday && odd.Since == upgraded, "a hand-edited time, day or future date falls back to sane values");
     Check(Store.Parse("null", upgraded) == null, "an empty settings file is no settings");
 }
+// ---- the tray icon's tooltip, one case for each thing it can say ----
+{
+    var today = new DateTime(2026, 12, 25, 14, 0, 0);
+    Job Made(string name, string result = "3 copied (1 KB), 9 unchanged", bool ran = true) => new()
+    {
+        Name = name, Sources = { @"C:\x" }, Destination = @"E:\B", Since = today.AddDays(-9),
+        LastRun = ran ? today.AddHours(-2).AddMinutes(5) : null, LastAttempt = ran ? today.AddHours(-2).AddMinutes(5) : null, LastResult = result,
+    };
+    void Tip(string what, string expected, Job[] jobs, bool away = false, bool unplug = false)
+    {
+        string D(int day, int h, int m) => new DateTime(2026, 12, day, h, m, 0).ToString("d MMM, HH:mm"); // month names follow Windows' language
+        expected = expected.Replace("{last}", D(25, 12, 5)).Replace("{next}", D(26, 12, 0)).Replace("{retry}", D(25, 14, 30));
+        var said = TrayTip.Text(jobs, today, j => Engine.Problem(j.Sources, j.Destination), _ => away, _ => unplug);
+        Check(said == expected, $"tray, {what}: {said.Replace("\n", " | ")}");
+    }
+    Job With(Job j, Action<Job> change) { change(j); return j; }
+    const string none = "";
+    Tip("one good backup", "Last backup successful\n{last}\nNext {next}", [Made("A")]);
+    Tip("good, on a stick", "Last backup successful\n{last}\nNext {next}\nSafe to unplug the drive", [Made("A")], unplug: true);
+    Tip("several, all good", "All backups successful\nB, {last}\nNext A, {next}", [With(Made("A"), j => j.LastAttempt = today.AddHours(-3)), Made("B")]);
+    Tip("several, one never ran", "Last backup successful\nA, {last}\nNext A, {next}", [Made("A"), With(Made("B", none, false), j => j.IntervalHours = 0)]);
+    Tip("a job being set up is no news", "Last backup successful\nA, {last}\nNext A, {next}", [Made("A"), new Job()]);
+    Tip("nothing set up", "No backup set up yet", [new Job()]);
+    Tip("never ran", "No backup made yet\nNext {next}", [With(Made("A", none, false), j => j.Since = today)]);
+    Tip("manual only", "Last backup successful\n{last}\nNext only when you start it", [With(Made("A"), j => j.IntervalHours = 0)]);
+    Tip("on changes", "Last backup successful\n{last}\nNext on changes", [With(Made("A"), j => (j.IntervalHours, j.RealTime) = (0, true))]);
+    Tip("scheduled and on changes", "Last backup successful\n{last}\nNext {next}, or on changes", [With(Made("A"), j => j.RealTime = true)]);
+    Tip("due now", "Last backup successful\n{last}\nNext within a minute", [With(Made("A"), j => j.IntervalHours = 1)]);
+    Tip("due, its drive expected to be away", "Last backup successful\n{last}\nNext when the drive is plugged in", [With(Made("A"), j => (j.IntervalHours, j.OnDriveConnected) = (1, true))], away: true);
+    Tip("due, drive away", "Waiting for its drive\nE:\\ isn't connected. The backup runs when it's back.", [With(Made("A"), j => j.IntervalHours = 1)], away: true);
+    Tip("drive away, not due yet", "Last backup successful\n{last}\nNext {next}", [Made("A")], away: true);
+    Tip("failed", "Last backup failed\nNext try {retry}\nthe backup drive is full", [With(Made("A", "Failed: the backup drive is full"), j => (j.IntervalHours, j.RetryAfter) = (1, today.AddMinutes(30)))]);
+    Tip("failed, manual only", "Last backup failed\nno access", [With(Made("A", "Failed: no access"), j => j.IntervalHours = 0)]);
+    Tip("one of several failed", "B: last backup failed\nNext try {next}\nno access", [Made("A"), Made("B", "Failed: no access")]);
+    Tip("two need a look", "2 backups need a look\nB: last backup failed\nC: last backup done, 3 skipped (see Log)", [Made("A"), Made("B", "Failed: no access"), Made("C", "5 copied (1 KB), 9 unchanged, 3 skipped (see Log)")]);
+    Tip("files skipped", "Last backup done, 3 skipped (see Log)\n{last}\nNext {next}", [Made("A", "5 copied (1 KB), 9 unchanged, 3 skipped (see Log)")]);
+    Tip("cancelled", "Last backup cancelled\nLast good one {last}\nNext {next}", [Made("A", "Cancelled")]);
+    Tip("the first one cancelled", "Last backup cancelled\nNext {next}", [With(Made("A", "Cancelled", false), j => j.Since = today)]);
+    Tip("can't run", "Can't run\nChoose where the backups go.", [With(Made("A"), j => j.Destination = "")]);
+}
 // ---- 1.6.0: every app's data in %APPDATA%\ProtagonistLabs; the apps job backs up that folder alone ----
 {
     var pr = Path.Combine(root, "preset");

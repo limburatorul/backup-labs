@@ -199,8 +199,8 @@ public partial class MainWindow
         CloneStatus.Foreground = (Brush)FindResource("Dim");
         CloneStatus.Text = "Waiting for administrator permission…";
         UpdateClone();
-        Spin("cloning a drive…");
-        IProgress<(double f, string t)> p = new Progress<(double f, string t)>(x => { CloneProgress.Value = x.f; CloneStatus.Text = $"{x.f:P0}  ·  {x.t}"; });
+        Spin("Clone: waiting for administrator permission…");
+        IProgress<(double f, string t)> p = new Progress<(double f, string t)>(x => { CloneProgress.Value = x.f; CloneStatus.Text = $"{x.f:P0}  ·  {x.t}"; TrayText($"Cloning a drive, {x.f:P0}"); });
         var id = cloneId = "clone-" + Guid.NewGuid().ToString("N")[..12];
         Store.Log($"Clone started: {r.Mode} {(r.Mode == "ImageToDisk" ? r.SourceImage : "Disk " + r.SourceDisk)} → {(r.Mode == "DiskToImage" ? r.TargetImage : "Disk " + r.TargetDisk)}{(r.UsedOnly ? ", used space only" : "")}");
         try

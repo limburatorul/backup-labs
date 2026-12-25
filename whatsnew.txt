@@ -2,6 +2,11 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.10.6 | 2026-12-25 | A clock for backups, an arrow for restores
+- **The clock's hands turn in the tray icon during a backup or a drive clone.** The arrow, which points back in time, now turns only during a restore.
+- **The icon's tooltip says more than "all good"**: when the last backup was made, when the next one is due, and whether the drive is safe to unplug. It also says when a backup failed and why, was cancelled, skipped files or waits for its drive.
+- While a backup, a restore or a clone runs, the tooltip shows how far it is.
+
 ## 1.10.5 | 2026-12-24 | The tray icon shows when it works
 - **The arrow in the tray icon turns while a backup runs**, and stands still again when it ends. It turns during a restore or a drive clone too.
 - The icon's tooltip says what is running, with the job's name.

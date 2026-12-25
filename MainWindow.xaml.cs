@@ -37,8 +37,8 @@ public partial class MainWindow : Window
     readonly List<FileSystemWatcher> watchers = new();
     readonly Forms.NotifyIcon tray;
     readonly Drawing.Icon icon = Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)!;
-    readonly DispatcherTimer spin = new() { Interval = TimeSpan.FromMilliseconds(125) }; // turns the tray icon's arrow, see Spin
-    Drawing.Icon[]? turns;
+    readonly DispatcherTimer spin = new() { Interval = TimeSpan.FromMilliseconds(125) }; // turns the tray icon's hands or arrow, see Spin
+    Drawing.Icon[]? turns, clock, arrow; // turns is the one of the other two that shows
     int turn;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(20) };
     readonly DispatcherTimer updateTimer = new() { Interval = TimeSpan.FromMinutes(60) };
@@ -184,9 +184,7 @@ public partial class MainWindow : Window
         var problem = Problem(job) ?? (waiting ? $"Waiting for the backup drive ({Path.GetPathRoot(job.Destination)}), which isn't connected." : null);
         Status.Text = problem ?? note ?? job.LastResult + (Unpluggable(job) ? "  ·  safe to unplug the drive" : "");
         Status.Foreground = problem != null ? Warning : (Brush)FindResource("Dim");
-        var failed = app.Jobs.FirstOrDefault(j => j.LastResult.StartsWith("Failed"));
-        var tip = "Backup Labs · " + (failed != null ? $"{failed.Name}: {failed.LastResult}" : "all good");
-        TrayText(tip);
+        TrayText(TrayTip.Text(app.Jobs, DateTime.Now, Problem, Drives.Missing, j => Unpluggable(j) && !Drives.Missing(j)));
     }
 
     static string? Problem(Job j) =>
@@ -812,8 +810,9 @@ public partial class MainWindow : Window
 
     // ---- running: one backup or restore at a time, sharing the progress bar and the Cancel button ----
 
-    Action<double, string> StartJob(Job j, string start)
+    Action<double, string> StartJob(Job j, bool restore, string start)
     {
+        var doing = restore ? "restoring" : "backing up";
         running = j;
         cts = new CancellationTokenSource();
         RunButton.Content = "Cancel";
@@ -824,12 +823,13 @@ public partial class MainWindow : Window
         Status.Text = "Counting files…";
         UpdateJobStatuses();
         Refresh();
-        Spin(j.Name + ": running…");
+        Spin($"{j.Name}: {doing}…", restore);
         Store.Log(start);
         IProgress<(double f, string t)> p = new Progress<(double f, string t)>(x =>
         {
             ProgressLine.Value = x.f;
             Status.Text = (app.Jobs.Count > 1 ? running!.Name + "  ·  " : "") + $"{x.f:P0}  ·  {x.t}";
+            TrayText($"{j.Name}: {doing}, {x.f:P0}");
         });
         return (f, t) => p.Report((f, t));
     }
@@ -870,7 +870,7 @@ public partial class MainWindow : Window
         }
         j.StartedAt = DateTime.Now;
         Drives.Present(j); // follow a USB drive to its current letter
-        var progress = StartJob(j, $"{j.Name}: backup started ({j.Format.ToLowerInvariant()})");
+        var progress = StartJob(j, false, $"{j.Name}: backup started ({j.Format.ToLowerInvariant()})");
         var token = cts!.Token;
         if (j == job) note = null;
         try
@@ -1181,7 +1181,7 @@ public partial class MainWindow : Window
 
     async Task RestoreAsync(Job j, Snapshot snap, string? into, string? password)
     {
-        var progress = StartJob(j, $"{j.Name}: restore of {snap.Name} to {into ?? "original locations"} started");
+        var progress = StartJob(j, true, $"{j.Name}: restore of {snap.Name} to {into ?? "original locations"} started");
         var token = cts!.Token;
         List<string> netLabs = new(), databases = new();
         try
@@ -1291,23 +1291,31 @@ public partial class MainWindow : Window
 
     // ---- window and tray ----
 
-    void TrayText(string tip) => tray.Text = tip.Length > 127 ? tip[..127] : tip; // NotifyIcon's limit
-
-    /// While something runs, the tray icon's arrow turns and its tooltip says what; null when it ended (Refresh writes the
-    /// tooltip again). With Windows' animation effects off, the arrow stands turned halfway instead.
-    void Spin(string? what)
+    void TrayText(string tip)
     {
-        if (what == null) { spin.Stop(); tray.Icon = icon; return; }
-        turns ??= Turns();
-        turn = 0;
-        TrayText("Backup Labs · " + what);
-        if (SystemParameters.ClientAreaAnimation) spin.Start(); else tray.Icon = turns[turns.Length / 2];
+        tip = "Backup Labs · " + tip;
+        tray.Text = tip.Length > 127 ? tip[..126] + "…" : tip; // NotifyIcon's limit
     }
 
-    // app.ico drawn again with its arrow turned, a full circle in the direction it points. Measures are the 256 px icon's.
-    // Made once and kept, so the icon handles need no freeing.
-    static Drawing.Icon[] Turns() => Enumerable.Range(0, 12).Select(n =>
+    /// While something runs, the tray icon's clock hands turn, or its arrow, which points back in time, for a restore; the
+    /// tooltip says what runs. Null when it ended (Refresh writes the tooltip again). With Windows' animation effects off,
+    /// they stand turned halfway instead.
+    void Spin(string? what, bool restore = false)
     {
+        if (what == null) { spin.Stop(); tray.Icon = icon; return; }
+        turns = restore ? arrow ??= Turns(12, 0, 30) : clock ??= Turns(24, 30, 0);
+        turn = 0;
+        TrayText(what);
+        if (SystemParameters.ClientAreaAnimation) spin.Start(); else tray.Icon = turns[6];
+    }
+
+    // app.ico drawn again with its hands or its arrow turned that many degrees more in each frame, each the way it goes. The
+    // short hand goes at half the long one's speed, so 24 frames bring both back. Measures are the 256 px icon's.
+    // Made once and kept, so the icon handles need no freeing.
+    static Drawing.Icon[] Turns(int frames, int hand, int back) => Enumerable.Range(0, frames).Select(n =>
+    {
+        static Drawing.PointF Tip(double length, double degrees) =>
+            new((float)(128 + length * Math.Sin(degrees * Math.PI / 180)), (float)(134 - length * Math.Cos(degrees * Math.PI / 180)));
         using var bmp = new Drawing.Bitmap(32, 32);
         using var g = Drawing.Graphics.FromImage(bmp);
         g.SmoothingMode = Drawing.Drawing2D.SmoothingMode.AntiAlias;
@@ -1318,9 +1326,9 @@ public partial class MainWindow : Window
         using var fill = new Drawing.Drawing2D.LinearGradientBrush(new Drawing.Point(0, 0), new Drawing.Point(256, 256), Drawing.Color.FromArgb(0x63, 0x66, 0xF1), Drawing.Color.FromArgb(0xD9, 0x46, 0xEF));
         g.FillPath(fill, tile);
         using var hands = new Drawing.Pen(Drawing.Color.White, 21) { StartCap = Drawing.Drawing2D.LineCap.Round, EndCap = Drawing.Drawing2D.LineCap.Round, LineJoin = Drawing.Drawing2D.LineJoin.Round };
-        g.DrawLines(hands, new Drawing.Point[] { new(128, 84), new(128, 134), new(160, 156) });
+        g.DrawLines(hands, new[] { Tip(50, hand * n), new(128, 134), Tip(39, 124.5 + hand * n / 2.0) });
         g.TranslateTransform(128, 131);
-        g.RotateTransform(-30 * n);
+        g.RotateTransform(-back * n);
         using var ink = new Drawing.SolidBrush(Drawing.Color.FromArgb(0x17, 0x0E, 0x28));
         using var ring = new Drawing.Pen(ink, 33) { StartCap = Drawing.Drawing2D.LineCap.Round };
         g.DrawArc(ring, -83, -83, 166, 166, 146, -290);

@@ -199,3 +199,48 @@ public static class Schedule
         return slot > from ? slot : slot.AddDays(intervalHours / 24);
     }
 }
+
+/// The tray icon's tooltip while nothing runs: the backups that need a look, or else how the last one went and when the
+/// next one is. The important part comes first, as Windows shows 127 characters of it.
+public static class TrayTip
+{
+    public static string Text(IReadOnlyList<Job> all, DateTime now, Func<Job, string?> problem, Func<Job, bool> missing, Func<Job, bool> unpluggable)
+    {
+        // a job still being set up is no news, unless there is no other
+        var jobs = all.Where(j => problem(j) == null || j.LastRun != null).ToList();
+        if (jobs.Count == 0) return "No backup set up yet";
+
+        string Named(Job j, string text) => all.Count > 1 ? $"{j.Name}: {text}" : char.ToUpper(text[0]) + text[1..];
+        string At(DateTime t) => t.ToString("d MMM, HH:mm");
+        DateTime? Due(Job j) => problem(j) != null || Schedule.Next(j.IntervalHours, j.At, j.Day, j.LastRun, j.Since) is not DateTime d ? null
+            : d < j.RetryAfter ? j.RetryAfter : d;
+        // a job set to run when its drive is plugged in expects the drive to be away
+        bool Away(Job j) => Due(j) <= now && missing(j);
+
+        (string What, string Detail)? Trouble(Job j) =>
+            problem(j) is string p ? ("can't run", p)
+            : !j.OnDriveConnected && Away(j) ? ("waiting for its drive", $"{Path.GetPathRoot(j.Destination)} isn't connected. The backup runs when it's back.")
+            : j.LastResult.StartsWith("Failed") ? ("last backup failed", (Due(j) is DateTime d && d > now ? $"Next try {At(d)}\n" : "") + j.LastResult["Failed: ".Length..])
+            : j.LastResult.Contains("skipped") ? ("last backup done, " + j.LastResult[(j.LastResult.LastIndexOf(", ") + 2)..], $"{At(j.LastRun ?? now)}\n{Next()}")
+            : null;
+
+        string Next()
+        {
+            if (jobs.Where(j => Due(j) != null && !Away(j)).MinBy(Due) is { } j)
+                return "Next " + (all.Count > 1 ? j.Name + ", " : "") + (Due(j) <= now ? "within a minute" : At(Due(j)!.Value)) + (j.RealTime ? ", or on changes" : "");
+            return jobs.Any(j => j.RealTime) ? "Next on changes" : jobs.Any(j => j.OnDriveConnected) ? "Next when the drive is plugged in" : "Next only when you start it";
+        }
+
+        var look = jobs.Where(j => Trouble(j) != null).ToList();
+        if (look.Count > 1) return $"{look.Count} backups need a look\n" + string.Join("\n", look.Select(j => Named(j, Trouble(j)!.Value.What)));
+        if (look.Count == 1) return Named(look[0], Trouble(look[0])!.Value.What) + "\n" + Trouble(look[0])!.Value.Detail;
+
+        var ran = jobs.Where(j => j.LastRun != null || j.LastResult != "").ToList();
+        if (ran.Count == 0) return "No backup made yet\n" + Next();
+        var last = ran.MaxBy(j => j.LastAttempt ?? j.LastRun ?? default)!;
+        if (last.LastResult.StartsWith("Cancelled"))
+            return Named(last, "last backup cancelled") + (last.LastRun is DateTime good ? $"\nLast good one {At(good)}" : "") + "\n" + Next();
+        return (jobs.Count > 1 && jobs.All(j => j.LastRun != null && !j.LastResult.StartsWith("Cancelled")) ? "All backups successful" : "Last backup successful")
+            + $"\n{(all.Count > 1 ? last.Name + ", " : "")}{At(last.LastRun!.Value)}\n{Next()}" + (unpluggable(last) ? "\nSafe to unplug the drive" : "");
+    }
+}
