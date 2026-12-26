@@ -2,6 +2,11 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.13.0 | 2026-12-26 | AM and PM buttons, and jobs in the order you want
+- **AM and PM are two buttons beside the time** where Windows uses a 12-hour clock: type 11:00 and click the one you want. Typing 11 PM or 23:00 still works, and picks the button for you.
+- **The job with the newest backup is now at the top of the list.** The menu above the list sorts by next backup, by name or in the order the jobs were added instead, and your choice is remembered.
+- Only the list changes: jobs due at the same time still run in the order they were added.
+
 ## 1.12.0 | 2026-12-25 | Choose which Homeport apps to back up
 - **Tick the apps you want from a Homeport server.** After connecting, Backup Labs lists the apps that have a backup there, with their sizes. Before, it took all of them.
 - To change the choice later, open Net Labs, Homeport…, then Homeport's apps… again and leave the password empty. An unticked app is left out of the next backups; the earlier ones stay as they are.

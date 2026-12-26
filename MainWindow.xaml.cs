@@ -11,7 +11,9 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -90,9 +92,15 @@ public partial class MainWindow : Window
         Bind(CompressionPanel, v => job.Compression = Enum.Parse<CompressionLevel>(v));
         Bind(IntervalPanel, v => { job.IntervalHours = int.Parse(v); Rescheduled(); });
         Bind(DayPanel, v => { job.Day = (DayOfWeek)int.Parse(v); Rescheduled(); });
+        HalfBar.Visibility = Times.TwelveHour ? Visibility.Visible : Visibility.Collapsed;
+        AmButton.Content = DateTimeFormatInfo.CurrentInfo.AMDesignator;
+        PmButton.Content = DateTimeFormatInfo.CurrentInfo.PMDesignator;
+        Bind(HalfPanel, v => { job.At = job.At % 720 + (v == "PM" ? 720 : 0); Rescheduled(); });
         Bind(KeepBar, v => job.SmartKeep = v == "Smart");
 
         JobList.ItemsSource = app.Jobs;
+        SortJobs();
+        job = (Job)JobList.Items[0];
         JobList.SelectedItem = job;
         UpdateJobStatuses();
         Watch();
@@ -139,7 +147,7 @@ public partial class MainWindow : Window
         Select(CompressionPanel, job.Compression.ToString());
         Select(IntervalPanel, job.IntervalHours.ToString());
         Select(DayPanel, ((int)job.Day).ToString());
-        TimeBox.Text = Times.Clock(job.At);
+        ShowTime();
         Select(KeepBar, job.SmartKeep ? "Smart" : "Last");
         KeepBox.Text = job.Keep.ToString();
         ExcludeBox.Text = string.Join("; ", job.Exclude);
@@ -208,7 +216,32 @@ public partial class MainWindow : Window
                 : Problem(j) is string p ? p
                 : j.LastRun is DateTime l ? $"{Times.Show(l)} · {(j.LastResult.StartsWith("Failed") ? "failed" : j.LastResult.StartsWith("Cancelled") ? "cancelled" : "ok")}"
                 : "Not backed up yet";
-        JobList.Items.Refresh();
+        SortJobs();
+        SortButton.Visibility = app.Jobs.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // set anew each time: a list with a sort of its own doesn't read app.Jobs again on Refresh
+    void SortJobs()
+    {
+        var place = JobList.Items.IndexOf(job);
+        ((ListCollectionView)CollectionViewSource.GetDefaultView(app.Jobs)).CustomSort = JobOrder.By(app.JobOrder, app.Jobs);
+        if (JobList.Items.IndexOf(job) != place) Dispatcher.BeginInvoke(() => JobList.ScrollIntoView(job), DispatcherPriority.Background); // it moved: the list follows it, once its rows are made again
+        foreach (MenuItem m in SortButton.ContextMenu.Items)
+            if (m.IsChecked = (string)m.Tag == app.JobOrder) SortButton.Content = $"{m.Header} ▾";
+        AutomationProperties.SetName(SortButton, $"Sort jobs: {SortButton.Content}".TrimEnd(' ', '▾'));
+    }
+
+    void Sort_Click(object sender, RoutedEventArgs e)
+    {
+        SortButton.ContextMenu.PlacementTarget = SortButton;
+        SortButton.ContextMenu.IsOpen = true;
+    }
+
+    void SortBy_Click(object sender, RoutedEventArgs e)
+    {
+        app.JobOrder = (string)((MenuItem)sender).Tag;
+        SortJobs();
+        Store.Save(app);
     }
 
     void Save()
@@ -231,15 +264,21 @@ public partial class MainWindow : Window
         if (j.LastRun == null) j.Since = DateTime.Now;
     }
 
+    void ShowTime()
+    {
+        TimeBox.Text = Times.Clock(job.At);
+        Select(HalfPanel, job.At < 720 ? "AM" : "PM");
+    }
+
     void TimeBox_LostFocus(object sender, RoutedEventArgs e)
     {
-        if (Times.Minutes(TimeBox.Text) is int at && at != job.At)
+        if (Times.Minutes(TimeBox.Text, Times.TwelveHour ? job.At >= 720 : null) is int at && at != job.At)
         {
             job.At = at;
             Rescheduled();
             Save();
         }
-        TimeBox.Text = Times.Clock(job.At);
+        ShowTime();
         Refresh();
     }
 
@@ -258,6 +297,7 @@ public partial class MainWindow : Window
         app.Jobs.Add(j);
         Save();
         JobList.SelectedItem = j;
+        JobList.ScrollIntoView(j);
         NameBox.Focus();
         NameBox.SelectAll();
     }
@@ -324,6 +364,7 @@ public partial class MainWindow : Window
         Watch();
         job = j;
         JobList.SelectedItem = j; // says nothing when it was selected already, hence the two calls below
+        JobList.ScrollIntoView(j);
         ShowRestore(false);
         ShowJob();
         ShowWindow();
@@ -356,7 +397,7 @@ public partial class MainWindow : Window
         app.Jobs.Remove(job);
         Save();
         Watch();
-        JobList.SelectedItem = app.Jobs[0];
+        JobList.SelectedItem = JobList.Items[0];
     }
 
     void Add_Click(object sender, RoutedEventArgs e)

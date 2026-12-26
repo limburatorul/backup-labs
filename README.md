@@ -20,7 +20,8 @@ Screenshots, a comparison with other backup tools and the full guide: **[protago
 - **Double-click a `.bkl`** and it opens in Backup Labs, on the Restore panel for that file, wherever it
   is: restore it whole into a folder, or find one file in it. An encrypted one asks for its password. A
   backup in one of your jobs' destinations can also go back to its original places.
-- **Several jobs**, each with its own folders, destination, format, schedule and retention.
+- **Several jobs**, each with its own folders, destination, format, schedule and retention, listed by newest
+  backup, next backup, name or the order they were added.
 - **When:** manually, hourly, every 6 hours, daily at a time you choose or weekly on a day and time you
   choose; a minute after files change; and when the backup drive is plugged in (found again even if it comes
   back under another letter). If the PC is off or asleep at that time, the backup runs once when it is next

@@ -468,13 +468,28 @@ Check(Kept(Ecosystem.StashJobId), "nor no file at all");
     foreach (var name in new[] { "en-US", "ro-RO" })
         In(name, () => Check(new[] { ("9:30 PM", 1290), ("9:30pm", 1290), (" 9 pm ", 1260), ("9PM", 1260), ("21:30", 1290), ("21", 1260), ("9:05", 545), ("09:05", 545), ("0", 0), ("12 AM", 0), ("12:15 pm", 735) }
             .All(c => Times.Minutes(c.Item1) == c.Item2) && new[] { "", "24", "25:00", "13 PM", "9:60", "noon" }.All(c => Times.Minutes(c) == null), $"times: typed either way in {name}, nonsense refused"));
+    // 1.13.0: AM and PM are buttons on a 12-hour clock
+    In("ro-RO", () => Check(!Times.TwelveHour && Times.Minutes("9:30") == 570, "times: no AM and PM on a 24-hour clock"));
+    In("en-US", () => Check(Times.TwelveHour && Times.Clock(660) == "11:00" && Times.Clock(1380) == "11:00" && Times.Clock(0) == "12:00"
+        && new[] { ("9:30", true, 1290), ("9:30", false, 570), ("12:15", false, 15), ("12:15", true, 735), ("9:30 AM", true, 570), ("9pm", false, 1260), ("21:30", false, 1290), ("0:30", true, 30) }
+            .All(c => Times.Minutes(c.Item1, c.Item2) == c.Item3), "times: a time typed alone keeps the AM or PM chosen, one typed with it or in 24 hours wins"));
     var lost = System.Globalization.CultureInfo.GetCultures(System.Globalization.CultureTypes.SpecificCultures).Where(c =>
     {
         var ok = true;
-        In(c.Name, () => ok = new[] { 0, 65, 720, 1290 }.All(m => Times.Minutes(Times.Clock(m)) == m));
+        In(c.Name, () => ok = new[] { 0, 65, 720, 1290 }.All(m => Times.Minutes(Times.Clock(m), Times.TwelveHour ? m >= 720 : null) == m));
         return !ok;
     }).Select(c => c.Name).ToList();
     Check(lost.Count == 0, $"times: what the time box shows reads back the same in every region {string.Join(" ", lost)}");
+}
+// ---- the order of the job list ----
+{
+    Job Made(string name, int? day, int hours) => new() { Name = name, LastRun = day is int d ? new DateTime(2026, 12, d, 9, 0, 0) : null, Since = new DateTime(2026, 12, 1), IntervalHours = hours, At = 540 };
+    var jobs = new List<Job> { Made("Backup 10", 20, 168), Made("backup 2", 24, 0), Made("New", null, 0), Made("Archive", 22, 24), Made("Backup 1", null, 0) };
+    string Order(string by) { var list = jobs.ToList(); list.Sort(JobOrder.By(by, jobs)); return string.Join(", ", list.Select(j => j.Name)); }
+    Check(Order("Newest") == "backup 2, Archive, Backup 10, New, Backup 1", "job list: the newest backup first, jobs never backed up last");
+    Check(Order("Next") == "Backup 10, Archive, backup 2, New, Backup 1", "job list: the next backup first, manual jobs last");
+    Check(Order("Name") == "Archive, Backup 1, backup 2, Backup 10, New", "job list: by name, 2 before 10");
+    Check(Order("Added") == "Backup 10, backup 2, New, Archive, Backup 1" && Order("junk") == Order("Added"), "job list: as added");
 }
 // ---- 1.6.0: every app's data in %APPDATA%\ProtagonistLabs; the apps job backs up that folder alone ----
 {

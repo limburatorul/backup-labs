@@ -69,6 +69,7 @@ public sealed class AppSettings
     public List<DbLink> Databases { get; set; } = new(); // the database servers jobs back up (Databases.cs)
     public double[]? Window { get; set; }             // the window's left, top, width, height when last closed (not maximized)
     public bool Maximized { get; set; }
+    public string JobOrder { get; set; } = "Newest";  // the job list: Newest | Next | Name | Added (see JobOrder)
 }
 
 static class Store
@@ -202,19 +203,41 @@ public static class Schedule
     }
 }
 
+/// The order of the job list. Only what is shown: jobs due together still run in the order they were added.
+public static class JobOrder
+{
+    public static Comparer<Job> By(string order, List<Job> jobs)
+    {
+        var names = StringComparer.Create(CultureInfo.CurrentCulture, CompareOptions.IgnoreCase | CompareOptions.NumericOrdering); // Backup 2 before Backup 10
+        // never backed up, or without a time to run at: last
+        DateTime Next(Job j) => Schedule.Next(j.IntervalHours, j.At, j.Day, j.LastRun, j.Since) is not DateTime d ? DateTime.MaxValue : d < j.RetryAfter ? j.RetryAfter : d;
+        return Comparer<Job>.Create((a, b) => order switch
+        {
+            "Newest" => Nullable.Compare(b.LastRun, a.LastRun),
+            "Next" => Next(a).CompareTo(Next(b)),
+            "Name" => names.Compare(a.Name, b.Name),
+            _ => 0
+        } is var c and not 0 ? c : jobs.IndexOf(a).CompareTo(jobs.IndexOf(b)));
+    }
+}
+
 /// Times of day the way Windows is set to show them (Settings, Time & language, Region): 2:30 PM or 14:30.
 public static class Times
 {
     public static string Show(DateTime t, string day = "d MMM", string time = "t") => t.ToString(day) + ", " + t.ToString(time);
 
-    /// Minutes after midnight, as text and back. What is typed may be in either form, whatever Windows uses: 9:30 PM, 9pm, 21:30, 21.
-    public static string Clock(int minutes) => DateTime.Today.AddMinutes(minutes).ToString("t");
+    /// Whether Windows shows a 12-hour clock: AM and PM are then buttons beside the time.
+    public static bool TwelveHour => DateTimeFormatInfo.CurrentInfo is { AMDesignator: not "", PMDesignator: not "" } f && f.ShortTimePattern.Contains('t');
 
-    public static int? Minutes(string typed)
+    /// Minutes after midnight, as text and back; on a 12-hour clock without AM or PM, which `pm` gives back. What is typed
+    /// may be in either form, whatever Windows uses: 9:30 PM, 9pm, 21:30, 21. An AM or PM that is typed wins over `pm`.
+    public static string Clock(int minutes) => DateTime.Today.AddMinutes(minutes).ToString(TwelveHour ? "h:mm" : "t");
+
+    public static int? Minutes(string typed, bool? pm = null)
     {
         foreach (var culture in new[] { CultureInfo.CurrentCulture, CultureInfo.InvariantCulture })
             if (DateTime.TryParseExact(typed, ["t", "H:mm", "%H", "h:mm tt", "h:mmtt", "h tt", "htt"], culture, DateTimeStyles.AllowWhiteSpaces, out var t))
-                return t.Hour * 60 + t.Minute;
+                return (pm is bool half && t.Hour is >= 1 and <= 12 && !typed.Any(char.IsLetter) ? t.Hour % 12 + (half ? 12 : 0) : t.Hour) * 60 + t.Minute;
         return null;
     }
 }
