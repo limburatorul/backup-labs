@@ -61,6 +61,13 @@ public partial class MainWindow : Window
         var firstRun = !File.Exists(Store.SettingsPath);
         app = Store.Load();
         job = app.Jobs[0];
+        // A start right after an update says nothing again: a wait for a drive was already told before it.
+        if (app.RanVersion != Updater.Current.ToString())
+        {
+            if (app.JustUpdated(Updater.Current.ToString()))
+                foreach (var j in app.Jobs) j.ToldMissing = !j.OnDriveConnected && Overdue(j) && Drives.Missing(j);
+            Store.Save(app);
+        }
         PlaceWindow();
         VersionText.Text = "v" + Updater.Current;
         Ecosystem.WriteCard(Updater.Current.ToString());
@@ -887,8 +894,8 @@ public partial class MainWindow : Window
         IProgress<(double f, string t)> p = new Progress<(double f, string t)>(x =>
         {
             ProgressLine.Value = x.f;
-            Status.Text = (app.Jobs.Count > 1 ? running!.Name + "  ·  " : "") + $"{x.f:P0}  ·  {x.t}";
-            TrayText($"{j.Name}: {doing}, {x.f:P0}");
+            Status.Text = (app.Jobs.Count > 1 ? running!.Name + "  ·  " : "") + (x.f < 1 ? $"{x.f:P0}  ·  {x.t}" : x.t);
+            TrayText($"{j.Name}: " + (x.f < 1 ? $"{doing}, {x.f:P0}" : char.ToLower(x.t[0]) + x.t[1..])); // 1: the files are done, x.t is what is left
         });
         return (f, t) => p.Report((f, t));
     }
@@ -1275,12 +1282,26 @@ public partial class MainWindow : Window
         first.Tick += async (_, _) =>
         {
             first.Stop();
-            WhatsNewWindow.OpenOnceAfterUpdate(app, IsVisible ? this : null, Save);
+            ShowWhatsNew();
             await CheckForUpdate(manual: false);
         };
         first.Start();
         updateTimer.Tick += async (_, _) => await CheckForUpdate(manual: false);
         updateTimer.Start();
+    }
+
+    /// What's new waits for the window: after an update in the tray nothing opens until the user looks.
+    void ShowWhatsNew()
+    {
+        if (IsVisible) WhatsNewWindow.OpenOnceAfterUpdate(app, this, Save);
+        else IsVisibleChanged += FirstShowing;
+    }
+
+    void FirstShowing(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!IsVisible) return;
+        IsVisibleChanged -= FirstShowing;
+        Dispatcher.BeginInvoke(ShowWhatsNew); // once the window is on screen
     }
 
     /// Returns what to tell the user (only used by the manual check).

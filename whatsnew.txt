@@ -2,6 +2,13 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.13.2 | 2026-12-26 | An update leaves Backup Labs the way it was
+- **After an update, Backup Labs comes back the way it was**: with its window if it was open, or only next to the clock. If it was closed, it stays closed.
+- What's new waits until you open the window.
+- **After the files are copied, Backup Labs says what it is still doing.** Removing old backups can take minutes when they hold many files, and it stood at 100% all that time. Now you see that your backup is made and how many old files are gone. Cancel then stops only the clearing; the new backup stays.
+- An old backup that was only half removed, because the app was closed meanwhile, no longer shows up among the good ones. The next backup clears the rest.
+- An archive is written to a slow drive steadily, instead of leaving most of the writing for after 100%.
+
 ## 1.13.1 | 2026-12-26 | Messages in Backup Labs' own look
 - **Questions and messages wear the app's own look now**, instead of Windows' boxes. Before a restore or a clone writes over something, No is still the answer that is ready.
 - **A backup that failed, waits for its drive or skipped files now stays on screen until you close it**, so you find it when you come back to the PC. It waits while a game or a presentation fills the screen, and you can drag it out of the way.

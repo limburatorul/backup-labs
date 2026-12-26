@@ -62,6 +62,16 @@ public sealed class AppSettings
 {
     public List<Job> Jobs { get; set; } = new();
     public string LastSeenVersion { get; set; } = ""; // for "What's new" after an update
+    public string RanVersion { get; set; } = "";      // the version of the last start
+
+    /// Whether this is the first start after an update; records the version. Settings from before RanVersion go by
+    /// the What's new last seen.
+    public bool JustUpdated(string current)
+    {
+        var before = RanVersion != "" ? RanVersion : LastSeenVersion;
+        RanVersion = current;
+        return before != "" && before != current;
+    }
     public bool TimedSchedules { get; set; }          // false in a file from 1.4.0 or older: see Store.Parse
     public bool ShelfArtKept { get; set; }            // false in a file from 1.6.2 or older: see Store.Load
     public List<HomeLink> Homes { get; set; } = new(); // the Net Labs Home servers jobs back up (NetLabs.cs)

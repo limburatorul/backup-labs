@@ -47,7 +47,7 @@ File.SetAttributes(Path.Combine(src, "sub", "b.txt"), FileAttributes.ReadOnly);
 var rel = Engine.RelPath(src);
 var log = new List<string>();
 string Read(RunResult r, string f) => File.ReadAllText(Path.Combine(r.Snapshot, rel, f));
-RunResult Backup(RunOptions o) { Thread.Sleep(1100); return Engine.Run(o, log.Add, null, default); }
+RunResult Backup(RunOptions o, Action<double, string>? progress = null, CancellationToken ct = default) { Thread.Sleep(1100); return Engine.Run(o, log.Add, progress, ct); }
 RunResult Run(int keep, params string[] sources) => Backup(new RunOptions(sources, dst) { Keep = keep });
 int failures = 0;
 void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) failures++; }
@@ -87,6 +87,25 @@ Check(!File.Exists(Path.Combine(r3.Snapshot, rel, "a.txt")), "deleted file is ab
 Check(!Directory.Exists(r1.Snapshot) && Engine.Snapshots(dst).Count == 2, "retention removes the oldest (read-only file included)");
 Check(Read(r2, @"sub\b.txt") == "two" && Read(r3, @"sub\b.txt") == "two", "pruning leaves linked files intact");
 
+{
+    // 1.13.2: what comes after the files is said, can be cancelled, and never leaves half a backup among the whole ones
+    var (many, kept, outside) = (Path.Combine(root, "many"), Path.Combine(root, "dst-many"), Path.Combine(root, "outside"));
+    Directory.CreateDirectory(many); Directory.CreateDirectory(outside);
+    File.WriteAllText(Path.Combine(outside, "mine.txt"), "mine");
+    for (var i = 0; i < 300; i++) File.WriteAllText(Path.Combine(many, i + ".txt"), "x");
+    RunResult Again(int keep, Action<double, string>? said, CancellationToken ct = default) =>
+        Backup(new RunOptions(new[] { many }, kept) { Keep = keep }, said, ct);
+    var first = Again(5, null);
+    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd", $"/c mklink /J \"{Path.Combine(first.Snapshot, "link")}\" \"{outside}\"") { CreateNoWindow = true })!.WaitForExit();
+    var heard = new List<(double F, string T)>();
+    using var stop = new CancellationTokenSource();
+    var second = Again(1, (f, t) => { heard.Add((f, t)); if (t.Contains("removing")) stop.Cancel(); }, stop.Token);
+    Check(heard.Any(h => h.F == 1 && h.T.StartsWith("Backup made, removing an old one")) && heard.All(h => h.F < 1 || !h.T.Contains(".txt")), "100% is only for what comes after the files, and says what it is");
+    Check(Engine.Snapshots(kept).SequenceEqual(new[] { second.Snapshot }) && Directory.Exists(first.Snapshot + ".partial"), "cancelled while an old backup is removed: the new one is whole, the old one isn't listed");
+    var third = Again(5, null);
+    Check(!Directory.Exists(first.Snapshot + ".partial") && third.Linked == 300 && Engine.Snapshots(kept).Count == 2, "the next backup clears what was left of it");
+    Check(File.Exists(Path.Combine(outside, "mine.txt")), "a link put in a backup is removed, not what it leads to");
+}
 var r4 = Run(1, src, Path.Combine(root, "missing"));
 Check(r4.Failed == 1 && Engine.Snapshots(dst).Count == 3, "a missing folder blocks pruning");
 
@@ -412,6 +431,12 @@ Check(Kept(Ecosystem.StashJobId), "nor no file at all");
     var odd = Store.Parse("""{ "TimedSchedules": true, "Jobs": [ { "At": 5000, "Day": 9, "Since": "2099-01-01T00:00:00" } ] }""", upgraded)!.Jobs[0];
     Check(odd.At == 12 * 60 && odd.Day == DayOfWeek.Monday && odd.Since == upgraded, "a hand-edited time, day or future date falls back to sane values");
     Check(Store.Parse("null", upgraded) == null, "an empty settings file is no settings");
+}
+// ---- the first start after an update is told apart, once ----
+{
+    var s = new AppSettings { LastSeenVersion = "1.0.0" };
+    Check(s.JustUpdated("1.1.0") && !s.JustUpdated("1.1.0") && s.JustUpdated("1.2.0"), "after an update: told once, also for settings from before RanVersion");
+    Check(!new AppSettings().JustUpdated("1.1.0"), "a first install is not an update");
 }
 // ---- the tray icon's tooltip, one case for each thing it can say ----
 {

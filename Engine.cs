@@ -68,8 +68,9 @@ public static class Engine
         if (present.Count == 0) throw new InvalidOperationException("None of the folders or files exist right now (drive disconnected?).");
 
         Directory.CreateDirectory(dest);
-        foreach (var d in Directory.GetDirectories(dest, "*" + Partial)) DeleteTree(d); // left by an interrupted run
-        foreach (var f in Directory.GetFiles(dest, "*" + Partial)) File.Delete(f);
+        foreach (var left in Directory.GetFileSystemEntries(dest, "*" + Partial)) // by an interrupted run
+            Remove(left, "Clearing what an interrupted run left", log, progress, ct);
+        ct.ThrowIfCancellationRequested();
 
         var previous = Snapshots(dest);
         previous.Reverse();
@@ -93,9 +94,10 @@ public static class Engine
                     foreach (var s in volume) read[s] = shadow.Device + @"\" + s[volume.Key.Length..];
                 }
 
+            progress?.Invoke(0, "Counting files…");
             st.Total = present.Sum(s => File.Exists(read[s]) ? new FileInfo(read[s]).Length + PerFile : Scan(new DirectoryInfo(read[s]), s, st, ct));
 
-            Stream? output = o.Zip == null ? null : File.Create(work);
+            Stream? output = o.Zip == null ? null : new SteadyFile(work);
             if (output != null && o.Password != null) output = new EncryptStream(output, o.Password);
             using (var archive = output == null ? null : new ZipArchive(output, ZipArchiveMode.Create))
             {
@@ -119,22 +121,19 @@ public static class Engine
                         Copy(new DirectoryInfo(read[src]), src, Path.Combine(work, rel), baseDir, null, default, st, log, progress, ct);
                     }
                 }
+                progress?.Invoke(1, "Finishing the backup…"); // the end of an archive, the shadow copies, a NAS that delays the rename
             }
         }
         finally
         {
             foreach (var s in shadows) s.Dispose();
         }
-        if (o.Zip != null)
-        {
-            progress?.Invoke(1, "Writing the last of it to the backup drive…");
-            FlushToDisk(work);
-        }
+        if (o.Zip != null) FlushToDisk(work);
         Rename(work, final, folder: o.Zip == null);
 
         // A missing folder (unplugged drive) makes an incomplete backup; pruning after it could
         // eventually delete every good copy of that folder.
-        if (present.Count == sources.Count) Prune(dest, o, log);
+        if (present.Count == sources.Count) Prune(dest, o, log, progress, ct);
         else log("Old backups kept because a folder was missing.");
         return new RunResult(final, st.Copied, st.Linked, st.Failed, st.Bytes);
     }
@@ -227,6 +226,21 @@ public static class Engine
         finally { if (readOnly) File.SetAttributes(file, attrs); }
     }
 
+    // An archive, written to the drive as it grows, for the reasons above: left to the end, a slow drive got most of it
+    // after 100%, for minutes.
+    sealed class SteadyFile(string path) : FileStream(path, FileMode.Create, FileAccess.Write)
+    {
+        long waiting;
+        public override void Write(byte[] buffer, int offset, int count) { base.Write(buffer, offset, count); Written(count); }
+        public override void Write(ReadOnlySpan<byte> buffer) { base.Write(buffer); Written(buffer.Length); }
+        void Written(int count)
+        {
+            if ((waiting += count) < 64 << 20) return;
+            waiting = 0;
+            Flush(flushToDisk: true);
+        }
+    }
+
     // Name patterns (node_modules, *.tmp) match any file or folder name; patterns with a backslash
     // (C:\Users\*\AppData) match whole paths.
     static bool Excluded(IReadOnlyList<string> patterns, string name, string path)
@@ -259,7 +273,8 @@ public static class Engine
         return o.Exists && o.Length == f.Length && o.LastWriteTimeUtc == f.LastWriteTimeUtc;
     }
 
-    // Progress weighs bytes plus a fixed cost per file, so folders of many small files still move the bar.
+    // Progress weighs bytes plus a fixed cost per file, so folders of many small files still move the bar. It stops at
+    // 99%: 1 is for what comes after the files, and the window then says what that is.
     const long PerFile = 64 * 1024;
 
     static void Advance(Stats st, long bytes, string path, Action<double, string>? progress)
@@ -267,7 +282,7 @@ public static class Engine
         st.Done += bytes + PerFile;
         if (progress == null || st.Clock.ElapsedMilliseconds < 150) return;
         st.Clock.Restart();
-        progress(st.Total == 0 ? 0 : Math.Min(1, (double)st.Done / st.Total), $"{st.Copied + st.Linked:N0} files · {path}");
+        progress(st.Total == 0 ? 0 : Math.Min(0.99, (double)st.Done / st.Total), $"{st.Copied + st.Linked:N0} files · {path}");
     }
 
     static long Scan(DirectoryInfo dir, string orig, Stats st, CancellationToken ct)
@@ -585,21 +600,47 @@ public static class Engine
         return oldestFirst.Where(s => !kept.Contains(s)).ToList();
     }
 
-    static void Prune(string dest, RunOptions o, Action<string> log)
+    // The new backup is whole by now, so Cancel only leaves the rest of the old ones for the next run.
+    static void Prune(string dest, RunOptions o, Action<string> log, Action<double, string>? progress, CancellationToken ct)
     {
-        foreach (var s in Expired(Snapshots(dest), o.SmartKeep, o.Keep, DateTime.Now))
-        {
-            try { DeleteTree(s); log($"Removed old backup {Path.GetFileName(s)}"); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log($"Could not remove {s}: {e.Message}"); }
-        }
+        var old = Expired(Snapshots(dest), o.SmartKeep, o.Keep, DateTime.Now);
+        for (var i = 0; i < old.Count && !ct.IsCancellationRequested; i++)
+            if (Remove(old[i], old.Count == 1 ? "Backup made, removing an old one" : $"Backup made, removing old ones ({i + 1} of {old.Count})", log, progress, ct))
+                log($"Removed old backup {Path.GetFileName(old[i])}");
     }
 
-    static void DeleteTree(string dir)
+    // Removes a backup, a folder or an archive, saying how far it is: one with many files takes minutes on a USB drive.
+    // It loses its name first, so that one half removed (the app closed, the drive unplugged) is never listed as a backup;
+    // the next run removes the rest. False when it isn't all gone.
+    static bool Remove(string path, string what, Action<string> log, Action<double, string>? progress, CancellationToken ct)
     {
-        if (File.Exists(dir)) { File.Delete(dir); return; } // an archive
-        foreach (var f in Directory.EnumerateFiles(dir, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
-            if (File.GetAttributes(f).HasFlag(FileAttributes.ReadOnly)) File.SetAttributes(f, FileAttributes.Normal);
-        Directory.Delete(dir, true);
+        progress?.Invoke(1, what + "…");
+        var files = 0;
+        var clock = Stopwatch.StartNew();
+        try
+        {
+            if (!path.EndsWith(Partial)) Directory.Move(path, path += Partial); // moves a file too
+            if (File.Exists(path)) File.Delete(path); else Empty(new DirectoryInfo(path));
+            return true;
+        }
+        catch (OperationCanceledException) { return false; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log($"Could not remove {path}: {e.Message}"); return false; }
+
+        void Empty(DirectoryInfo dir)
+        {
+            foreach (var e in dir.EnumerateFileSystemInfos())
+            {
+                ct.ThrowIfCancellationRequested();
+                if (e is DirectoryInfo d && d.LinkTarget == null) { Empty(d); continue; }
+                if (e.Attributes.HasFlag(FileAttributes.ReadOnly)) e.Attributes = FileAttributes.Normal;
+                e.Delete(); // of a link, the link alone
+                files++;
+                if (clock.ElapsedMilliseconds < 150) continue;
+                clock.Restart();
+                progress?.Invoke(1, $"{what}  ·  {files:N0} files");
+            }
+            dir.Delete();
+        }
     }
 
     // ---- open files: a Volume Shadow Copy of each source volume, through WMI (needs admin) ----

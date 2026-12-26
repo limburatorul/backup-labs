@@ -62,6 +62,8 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Source: "..\dist\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
+; what a silent install starts when the app sat in the notification area: explorer.exe passes no arguments, a shortcut does
+Name: "{app}\{#AppName} tray"; Filename: "{app}\{#AppExe}"; Parameters: "--tray"
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
@@ -79,9 +81,67 @@ Root: HKA; Subkey: "Software\Classes\BackupLabs.Backup\shell\open\command"; Valu
 Filename: "{app}\{#AppExe}"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 ; an update from inside the app or from Launchpad is silent: start the new version again, as the user, not elevated. Through
 ; explorer.exe, because runasoriginaluser alone only works when Setup asked for UAC itself, and Launchpad's elevated copy doesn't.
-Filename: "{win}\explorer.exe"; Parameters: """{app}\{#AppExe}"""; Flags: nowait runasoriginaluser; Check: WizardSilent
+Filename: "{win}\explorer.exe"; Parameters: """{app}\{#AppExe}"""; Flags: nowait runasoriginaluser; Check: ComesBackOpen
+Filename: "{win}\explorer.exe"; Parameters: """{app}\{#AppName} tray.lnk"""; Flags: nowait runasoriginaluser; Check: ComesBackInTray
 
 [Code]
+{ How the app was before Setup closed it, so that a silent install (the app's own update, or Launchpad's) leaves it the same
+  way: a window comes back as a window, an app that sat in the notification area goes back there, a closed one stays closed. }
+function FindWindowExW(Parent, After: HWND; ClassName, Title: Cardinal): HWND; external 'FindWindowExW@user32.dll stdcall';
+function IsWindowVisible(Wnd: HWND): BOOL; external 'IsWindowVisible@user32.dll stdcall';
+function GetWindowTextW(Wnd: HWND; Text: String; Max: Integer): Integer; external 'GetWindowTextW@user32.dll stdcall';
+function GetWindowThreadProcessId(Wnd: HWND; var ProcessId: Cardinal): Cardinal; external 'GetWindowThreadProcessId@user32.dll stdcall';
+function OpenProcess(Access: Cardinal; Inherit: BOOL; ProcessId: Cardinal): THandle; external 'OpenProcess@kernel32.dll stdcall';
+function QueryFullProcessImageNameW(Process: THandle; Flags: Cardinal; Name: String; var Size: Cardinal): BOOL; external 'QueryFullProcessImageNameW@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
+
+var
+  WasRunning, WasOpen: Boolean;
+
+procedure NoteWindows(Exe: String);
+var
+  Wnd: HWND;
+  ProcessId, Size: Cardinal;
+  Process: THandle;
+  Name, Title: String;
+begin
+  Wnd := FindWindowExW(0, 0, 0, 0);
+  while Wnd <> 0 do
+  begin
+    ProcessId := 0;
+    GetWindowThreadProcessId(Wnd, ProcessId);
+    Process := OpenProcess($1000, False, ProcessId);  { PROCESS_QUERY_LIMITED_INFORMATION }
+    if Process <> 0 then
+    begin
+      Size := 1024;
+      Name := StringOfChar(' ', Size);
+      if QueryFullProcessImageNameW(Process, 0, Name, Size) then if CompareText(ExtractFileName(Copy(Name, 1, Size)), Exe) = 0 then
+      begin
+        { only the main window, known by its title: the app has it even while hidden in the tray, a --mcp process has none,
+          and an alert, the update dialog or What's new on screen don't make it open }
+        Title := StringOfChar(' ', 64);
+        if Copy(Title, 1, GetWindowTextW(Wnd, Title, 64)) = '{#AppName}' then
+        begin
+          WasRunning := True;
+          if IsWindowVisible(Wnd) then WasOpen := True;  { on the screen or minimized }
+        end;
+      end;
+      CloseHandle(Process);
+    end;
+    Wnd := FindWindowExW(0, Wnd, 0, 0);
+  end;
+end;
+
+function ComesBackOpen(): Boolean;
+begin
+  Result := WizardSilent and WasOpen;
+end;
+
+function ComesBackInTray(): Boolean;
+begin
+  Result := WizardSilent and WasRunning and not WasOpen;
+end;
+
 const
   OldKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{3B9E6A12-8C4D-4F7B-A1E5-6D2F0B8C9E34}_is1';
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
@@ -174,6 +234,7 @@ begin
     Result := 'Backup Labs is running a backup, a restore or a clone. Wait for it to finish, then run Setup again.';
     Exit;
   end;
+  NoteWindows('{#AppExe}');
   StopApp();
   MoveData();
   Result := '';
