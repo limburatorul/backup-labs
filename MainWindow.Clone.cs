@@ -182,12 +182,11 @@ public partial class MainWindow
         {
             var t = TargetDisk!;
             var from = r.Mode == "ImageToDisk" ? Path.GetFileName(r.SourceImage) : $"Disk {SourceDisk!.Number} ({SourceDisk.Model})";
-            if (MessageBox.Show(this, $"Erase Disk {t.Number} ({t.Model}, {Engine.Size(t.Size)}{(t.Letters != "" ? ", " + t.Letters : "")}) and write {from} onto it?\n\nEverything on Disk {t.Number} is replaced. This can't be undone.",
-                    "Clone a drive", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            if (!Ask.Yes(this, "Clone a drive", $"Erase Disk {t.Number} ({t.Model}, {Engine.Size(t.Size)}{(t.Letters != "" ? ", " + t.Letters : "")}) and write {from} onto it?\n\nEverything on Disk {t.Number} is replaced. This can't be undone.",
+                    warning: true)) return;
         }
         if (r.Mode == "DiskToImage" && File.Exists(r.TargetImage)
-            && MessageBox.Show(this, $"{Path.GetFileName(r.TargetImage)} already exists. Replace it?", "Clone a drive",
-                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            && !Ask.Yes(this, "Clone a drive", $"{Path.GetFileName(r.TargetImage)} already exists. Replace it?")) return;
 
         cloning = true;
         cts = new CancellationTokenSource();

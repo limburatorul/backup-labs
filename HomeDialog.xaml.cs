@@ -70,8 +70,7 @@ public partial class HomeDialog : Window
                 Say("It asks for a code too: type the one your authenticator app shows.", false);
                 return;
             }
-            if (needsSetup && MessageBox.Show(this, $"Net Labs Home at {address.Authority} has no password yet. Make this its password?",
-                    "Net Labs Home", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (needsSetup && !Ask.Yes(this, "Net Labs Home", $"Net Labs Home at {address.Authority} has no password yet. Make this its password?"))
             {
                 Say("Not connected.");
                 return;

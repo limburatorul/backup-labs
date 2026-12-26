@@ -52,7 +52,6 @@ public partial class MainWindow : Window
     readonly DispatcherTimer updateTimer = new() { Interval = TimeSpan.FromMinutes(60) };
     UpdateDialog? updateDialog;
     bool exiting;
-    string? fullDrive; // the drive the last "backup drive is full" balloon was about, for its click
 
     public bool Busy => cts != null;
 
@@ -79,8 +78,6 @@ public partial class MainWindow : Window
         menu.Items.Add("Exit", null, (_, _) => Exit());
         tray = new Forms.NotifyIcon { Icon = icon, Text = "Backup Labs", Visible = true, ContextMenuStrip = menu };
         tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) ShowWindow(); };
-        tray.BalloonTipClicked += (_, _) => { if (fullDrive != null && Ecosystem.Exe("spacescan") is string exe) OpenInSpaceScan(exe, fullDrive); fullDrive = null; };
-        tray.BalloonTipClosed += (_, _) => fullDrive = null;
         spin.Tick += (_, _) => tray.Icon = turns![turn = (turn + 1) % turns.Length];
 
         AutostartBox.IsChecked = Registry.CurrentUser.OpenSubKey(RunKey)?.GetValue(RunValue) != null;
@@ -392,8 +389,7 @@ public partial class MainWindow : Window
     void DeleteJob_Click(object sender, RoutedEventArgs e)
     {
         if (app.Jobs.Count < 2 || running == job) return;
-        if (MessageBox.Show(this, $"Delete the job \"{job.Name}\"? Its backups stay where they are.", "Delete job",
-                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (!Ask.Yes(this, "Delete job", $"Delete the job \"{job.Name}\"? Its backups stay where they are.")) return;
         app.Jobs.Remove(job);
         Save();
         Watch();
@@ -513,9 +509,8 @@ public partial class MainWindow : Window
             : string.Equals(Databases.FileFor(saved.Kind, n), only, StringComparison.OrdinalIgnoreCase)).ToList();
         if (names.Count == 0) return;
         var server = $"{Databases.Name(saved.Kind)} at {saved.Server}";
-        if (MessageBox.Show(this, $"Put {string.Join(", ", names)} back on {server}? Each database there is replaced with the backup's, "
-                + "and what changed in it since is lost. Whoever is connected to it is disconnected.", "Databases",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (!Ask.Yes(this, "Databases", $"Put {string.Join(", ", names)} back on {server}? Each database there is replaced with the backup's, "
+                + "and what changed in it since is lost. Whoever is connected to it is disconnected.", warning: true)) return;
         var link = app.Databases.FirstOrDefault(d => string.Equals(d.Folder, Path.GetFullPath(folder).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
                    ?? ConnectDb(saved, "Sign in to put the databases back on it.", false);
         if (link == null) return;
@@ -549,9 +544,8 @@ public partial class MainWindow : Window
             {
                 if (File.Exists(Path.Combine(folder, NetLabs.PcSettings)) && string.Equals(folder.TrimEnd('\\'), NetLabs.PcFolder, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (MessageBox.Show(this, "Put Net Labs' settings from this backup back on this PC? Its rules, lists, switches and other settings are replaced. "
-                            + "Net Labs' service restarts, and Windows asks for administrator permission.", "Net Labs",
-                            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) continue;
+                    if (!Ask.Yes(this, "Net Labs", "Put Net Labs' settings from this backup back on this PC? Its rules, lists, switches and other settings are replaced. "
+                            + "Net Labs' service restarts, and Windows asks for administrator permission.")) continue;
                     var id = Guid.NewGuid().ToString("N");
                     File.WriteAllText(Elevated.FileFor(id, "request"), Path.Combine(folder, NetLabs.PcSettings));
                     await Elevate(id, $"--elevated-netlabs {id}", (_, _) => { }, CancellationToken.None,
@@ -562,9 +556,8 @@ public partial class MainWindow : Window
                 {
                     var address = File.ReadAllText(Path.Combine(folder, NetLabs.HomeAddress)).Trim();
                     var authority = new Uri(address).Authority;
-                    if (MessageBox.Show(this, $"Put this backup back on Net Labs Home at {authority}? Its filter lists, custom rules, records, profiles, "
-                            + "devices' names and DHCP settings are replaced with the backup's. Its password and keys stay as they are.", "Net Labs Home",
-                            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) continue;
+                    if (!Ask.Yes(this, "Net Labs Home", $"Put this backup back on Net Labs Home at {authority}? Its filter lists, custom rules, records, profiles, "
+                            + "devices' names and DHCP settings are replaced with the backup's. Its password and keys stay as they are.")) continue;
                     var link = app.Homes.FirstOrDefault(h => h.Address == address) ?? ConnectHome(address, "Connect to put the backup back on it.");
                     if (link == null) continue;
                     try { said = await NetLabs.RestoreHome(link, folder); }
@@ -818,7 +811,7 @@ public partial class MainWindow : Window
         {
             j.ToldMissing = true;
             Store.Log($"{j.Name}: a backup is due and waits for its drive ({j.Destination}), which isn't connected");
-            tray.ShowBalloonTip(5000, $"{j.Name}: waiting for the backup drive", $"{Path.GetPathRoot(j.Destination)} isn't connected. The backup runs when it's back.", Forms.ToolTipIcon.Warning);
+            Alert.Post($"{j.Name}: waiting for the backup drive", $"{Path.GetPathRoot(j.Destination)} isn't connected. The backup runs when it's back.");
         }
         var next = app.Jobs.FirstOrDefault(Due);
         if (next != null) _ = RunAsync(next);
@@ -953,7 +946,7 @@ public partial class MainWindow : Window
             if (r.Failed > 0)
             {
                 j.LastResult += $", {r.Failed:N0} skipped (see Log)";
-                tray.ShowBalloonTip(5000, $"{j.Name} finished with problems", $"{r.Failed:N0} items were skipped. Open the log for details.", Forms.ToolTipIcon.Warning);
+                Alert.Post($"{j.Name} finished with problems", $"{r.Failed:N0} items were skipped. Open the log for details.");
             }
             Store.Log($"{j.Name}: backup done: {Path.GetFileName(r.Snapshot)}: {j.LastResult}");
         }
@@ -969,20 +962,19 @@ public partial class MainWindow : Window
             j.LastResult = "Failed: the backup drive is full";
             j.RetryAfter = DateTime.Now.AddHours(Math.Max(1, j.IntervalHours));
             Store.Log($"{j.Name}: backup failed: the backup drive is full ({j.Destination})");
-            var spaceScan = Ecosystem.Exe("spacescan") != null;
-            fullDrive = spaceScan ? j.Destination : null;
-            tray.ShowBalloonTip(8000, $"{j.Name}: the backup drive is full",
-                spaceScan ? "Click to see what fills it, in SpaceScan." : "Free some space on it, or keep fewer backups.", Forms.ToolTipIcon.Error);
+            var spaceScan = Ecosystem.Exe("spacescan");
+            var full = j.Destination;
+            if (spaceScan != null) Alert.Post($"{j.Name}: the backup drive is full", "Click to see what fills it, in SpaceScan.", "Open SpaceScan", () => OpenInSpaceScan(spaceScan, full));
+            else Alert.Post($"{j.Name}: the backup drive is full", "Free some space on it, or keep fewer backups.");
         }
         catch (Exception e)
         {
             j.LastResult = "Failed: " + e.Message;
             j.RetryAfter = DateTime.Now.AddMinutes(30);
             Store.Log($"{j.Name}: backup failed: {e}");
-            fullDrive = null;
-            j.ToldMissing = Drives.Missing(j); // unplugged during the backup: this balloon says it
-            tray.ShowBalloonTip(5000, $"{j.Name}: backup failed", e.Message
-                + (!Overdue(j) ? "" : j.ToldMissing ? " Trying again when the drive is back." : " Retrying in 30 minutes."), Forms.ToolTipIcon.Error);
+            j.ToldMissing = Drives.Missing(j); // unplugged during the backup: this alert says it
+            Alert.Post($"{j.Name}: backup failed", e.Message
+                + (!Overdue(j) ? "" : j.ToldMissing ? " Trying again when the drive is back." : " Retrying in 30 minutes."));
         }
         j.LastAttempt = DateTime.Now;
         Save();
@@ -1212,8 +1204,7 @@ public partial class MainWindow : Window
         if (FileTab.IsChecked == true)
         {
             if (VersionList.SelectedItem is not VersionItem item) return;
-            if (into == null && MessageBox.Show(this, $"Replace {Path.Combine(item.Folder, item.Name)} with the version from {item.When}?",
-                    "Restore", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            if (into == null && !Ask.Yes(this, "Restore", $"Replace {Path.Combine(item.Folder, item.Name)} with the version from {item.When}?", warning: true)) return;
             try
             {
                 using var busy = Program.BusyMark();
@@ -1240,8 +1231,7 @@ public partial class MainWindow : Window
             finally { RestoreStartButton.IsEnabled = true; }
             if (cts != null) { RestoreStatus.Text = "A backup started meanwhile: restore when it ends."; return; }
         }
-        if (into == null && MessageBox.Show(this, $"Overwrite changed files in their original locations with the versions from {snap.Label}?",
-                "Restore", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (into == null && !Ask.Yes(this, "Restore", $"Overwrite changed files in their original locations with the versions from {snap.Label}?", warning: true)) return;
         ShowRestore(false);
         // a backup from anywhere has no job: a stand-in named after the file carries the restore and its log lines
         _ = RestoreAsync(opened == null ? job : opener ?? new Job { Name = snap.Name }, snap, into, password);
@@ -1360,7 +1350,7 @@ public partial class MainWindow : Window
         }
         Clipboard.SetText($"claude mcp add --scope user backup-labs -- \"{Ecosystem.SelfExe}\" --mcp");
         said.Add("Claude Code and other agents: the command is on your clipboard; paste it into a terminal. Others start \"" + Ecosystem.SelfExe + "\" --mcp.");
-        MessageBox.Show(this, string.Join("\n\n", said), "Connect to Claude", MessageBoxButton.OK, MessageBoxImage.Information);
+        Ask.Say(this, "Connect to Claude", string.Join("\n\n", said));
     }
 
     void Pizza_Click(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("https://buymeacoffee.com/protagonistlabs") { UseShellExecute = true });

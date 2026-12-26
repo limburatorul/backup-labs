@@ -140,6 +140,7 @@
     <Setter Property="SelectionBrush" Value="{StaticResource Accent}"/>
     <Setter Property="Padding" Value="8,6"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="ContextMenu" Value="{DynamicResource EditMenu}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TextBox">
@@ -223,6 +224,7 @@
     <Setter Property="SelectionBrush" Value="{StaticResource Accent}"/>
     <Setter Property="Padding" Value="8,6"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="ContextMenu" Value="{DynamicResource EditMenu}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="PasswordBox">
@@ -245,6 +247,7 @@
     <Setter Property="FontSize" Value="26"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
     <Setter Property="Padding" Value="6,1"/>
+    <Setter Property="ContextMenu" Value="{DynamicResource EditMenu}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TextBox">
@@ -318,5 +321,97 @@
         <Setter Property="TextDecorations" Value="Underline"/>
       </Trigger>
     </Style.Triggers>
+  </Style>
+
+  <!-- Menus, tooltips and round choices: WPF's own are white, so they are drawn here -->
+  <Style TargetType="ContextMenu">
+    <Setter Property="Foreground" Value="{StaticResource Text}"/>
+    <Setter Property="FontFamily" Value="Segoe UI"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="HasDropShadow" Value="False"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ContextMenu">
+          <Border CornerRadius="8" Background="#1B2029" BorderBrush="#2C3440" BorderThickness="1" Padding="4">
+            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style TargetType="MenuItem">
+    <Setter Property="Foreground" Value="{StaticResource Text}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="MenuItem">
+          <Border x:Name="b" CornerRadius="5" Background="Transparent" Padding="8,6,18,6" MinHeight="30">
+            <DockPanel>
+              <Grid DockPanel.Dock="Left" Width="22">
+                <Path x:Name="tick" Data="M2,6 L5.5,9.5 L12,2.5" Stroke="{StaticResource Text}" StrokeThickness="1.6" VerticalAlignment="Center" Visibility="Hidden"/>
+              </Grid>
+              <ContentPresenter ContentSource="Header" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+            </DockPanel>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="b" Property="Background" Value="#2E3747"/></Trigger>
+            <Trigger Property="IsChecked" Value="True"><Setter TargetName="tick" Property="Visibility" Value="Visible"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="#6B7584"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <!-- right-click in a text box -->
+  <ContextMenu x:Key="EditMenu" x:Shared="False">
+    <MenuItem Command="ApplicationCommands.Cut" Header="Cut"/>
+    <MenuItem Command="ApplicationCommands.Copy" Header="Copy"/>
+    <MenuItem Command="ApplicationCommands.Paste" Header="Paste"/>
+    <MenuItem Command="ApplicationCommands.SelectAll" Header="Select all"/>
+  </ContextMenu>
+
+  <Style TargetType="ToolTip">
+    <Setter Property="Foreground" Value="{StaticResource Text}"/>
+    <Setter Property="FontSize" Value="12.5"/>
+    <Setter Property="HasDropShadow" Value="False"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ToolTip">
+          <Border CornerRadius="8" Background="#1B2029" BorderBrush="#2C3440" BorderThickness="1" Padding="10,6" MaxWidth="360">
+            <ContentPresenter>
+              <ContentPresenter.Resources>
+                <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
+              </ContentPresenter.Resources>
+            </ContentPresenter>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="RadioButton">
+    <Setter Property="Foreground" Value="{StaticResource Text}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <StackPanel Orientation="Horizontal" Background="Transparent">
+            <Border x:Name="ring" Width="18" Height="18" CornerRadius="9" BorderThickness="1" BorderBrush="{StaticResource EdgeBright}" Background="{StaticResource Field}">
+              <Ellipse x:Name="dot" Width="8" Height="8" Fill="#06101F" Visibility="Collapsed"/>
+            </Border>
+            <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center"/>
+          </StackPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="ring" Property="Background" Value="{StaticResource Accent}"/>
+              <Setter TargetName="ring" Property="BorderBrush" Value="{StaticResource Accent}"/>
+              <Setter TargetName="dot" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ring" Property="BorderBrush" Value="{StaticResource Text}"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
   </Style>
 </ResourceDictionary>
