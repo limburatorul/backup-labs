@@ -2,6 +2,10 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.13.3 | 2026-12-27 | Easier to read
+- **The quieter text is brighter throughout the app**: labels, dates, hints and results.
+- The update window shows its whole message without being made wider.
+
 ## 1.13.2 | 2026-12-26 | An update leaves Backup Labs the way it was
 - **After an update, Backup Labs comes back the way it was**: with its window if it was open, or only next to the clock. If it was closed, it stays closed.
 - What's new waits until you open the window.

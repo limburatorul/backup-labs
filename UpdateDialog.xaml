@@ -7,7 +7,7 @@
   <Grid Background="#B30A0D13">
     <DockPanel Margin="24,20,24,20">
       <TextBlock x:Name="Heading" DockPanel.Dock="Top" FontSize="20" FontWeight="SemiBold"/>
-      <TextBlock x:Name="Sub" DockPanel.Dock="Top" Foreground="{StaticResource Dim}" Margin="0,4,0,16"/>
+      <TextBlock x:Name="Sub" DockPanel.Dock="Top" Foreground="{StaticResource Dim}" Margin="0,4,0,16" TextWrapping="Wrap"/>
 
       <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">

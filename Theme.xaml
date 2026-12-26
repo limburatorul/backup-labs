@@ -4,8 +4,8 @@
   <SolidColorBrush x:Key="Edge" Color="#18FFFFFF"/>
   <SolidColorBrush x:Key="EdgeBright" Color="#2EFFFFFF"/>
   <SolidColorBrush x:Key="Text" Color="#E8EEF6"/>
-  <SolidColorBrush x:Key="Dim" Color="#8A97AA"/>
-  <SolidColorBrush x:Key="Dimmer" Color="#6E7A8D"/>
+  <SolidColorBrush x:Key="Dim" Color="#B8C3D2"/>
+  <SolidColorBrush x:Key="Dimmer" Color="#A3AFC0"/>
   <SolidColorBrush x:Key="Accent" Color="#4C8DFF"/>
   <SolidColorBrush x:Key="AccentSoft" Color="#2B4C8DFF"/>
   <SolidColorBrush x:Key="Field" Color="#40000000"/>
