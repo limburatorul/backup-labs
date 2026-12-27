@@ -82,6 +82,7 @@ public sealed class AppSettings
     public List<DbLink> Databases { get; set; } = new(); // the database servers jobs back up (Databases.cs)
     public double[]? Window { get; set; }             // the window's left, top, width, height when last closed (not maximized)
     public bool Maximized { get; set; }
+    public string Theme { get; set; } = "";           // "Light" | "Dark", "" as Windows
     public string DateFormat { get; set; } = "";      // one of Times.Days, "" as Windows shows dates
     public string TimeFormat { get; set; } = "";      // "12" | "24", "" as Windows shows times
     public string JobOrder { get; set; } = "Newest";  // the job list: Newest | Next | Name | Added (see JobOrder)

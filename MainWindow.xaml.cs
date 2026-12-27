@@ -59,6 +59,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         var firstRun = !File.Exists(Store.SettingsPath);
         app = Store.Load();
+        FollowWindows(app.Theme);
         job = app.Jobs[0];
         // A start right after an update says nothing again: a wait for a drive was already told before it.
         if (app.RanVersion != Updater.Current.ToString())
@@ -272,7 +273,7 @@ public partial class MainWindow : Window
         Select(HalfPanel, job.At < 720 ? "AM" : "PM");
     }
 
-    // ---- how dates and times are shown: as in Windows, unless chosen here ----
+    // ---- the colours, dates and times: as in Windows, unless chosen here ----
 
     void FillFormats()
     {
@@ -282,8 +283,10 @@ public partial class MainWindow : Window
             var item = new MenuItem { Header = header, Tag = (part, value) };
             item.Click += (_, _) =>
             {
-                if (part == "day") app.DateFormat = value; else app.TimeFormat = value;
+                if (part == "theme") app.Theme = value; else if (part == "day") app.DateFormat = value; else app.TimeFormat = value;
                 Store.Save(app);
+                theme = app.Theme;
+                Tint();
                 UseFormats();
                 loading = true;
                 ShowTime();
@@ -295,10 +298,13 @@ public partial class MainWindow : Window
             };
             FormatsButton.ContextMenu.Items.Add(item);
         }
-        Add("day", "", $"Dates as in Windows ({example:d})");
+        Add("theme", "", "Theme: matches Windows");
+        foreach (var one in new[] { "Light", "Dark" }) Add("theme", one, one);
+        FormatsButton.ContextMenu.Items.Add(new Separator());
+        Add("day", "", $"Date: matches Windows ({example:d})");
         foreach (var day in Times.Days) Add("day", day, example.ToString("d", Times.Made(day, "")));
         FormatsButton.ContextMenu.Items.Add(new Separator());
-        Add("clock", "", $"Times as in Windows ({example:t})");
+        Add("clock", "", $"Time: matches Windows ({example:t})");
         foreach (var clock in new[] { "12", "24" }) Add("clock", clock, example.ToString("t", Times.Made("", clock)));
     }
 
@@ -306,7 +312,7 @@ public partial class MainWindow : Window
     {
         Times.Use(app.DateFormat, app.TimeFormat);
         foreach (var m in FormatsButton.ContextMenu.Items.OfType<MenuItem>())
-            m.IsChecked = ((string, string))m.Tag is var (part, value) && value == (part == "day" ? app.DateFormat : app.TimeFormat);
+            m.IsChecked = ((string, string))m.Tag is var (part, value) && value == (part == "theme" ? app.Theme : part == "day" ? app.DateFormat : app.TimeFormat);
         HalfBar.Visibility = Times.TwelveHour ? Visibility.Visible : Visibility.Collapsed;
         AmButton.Content = Times.Format.AMDesignator;
         PmButton.Content = Times.Format.PMDesignator;
@@ -1579,10 +1585,13 @@ public partial class MainWindow : Window
     static int Dwm(IntPtr h, int attr, int value) => DwmSetWindowAttribute(h, attr, ref value, sizeof(int));
 
     static bool light;
+    static string theme = "";
 
-    /// The colours of Windows' mode for apps, light or dark, now and whenever it is changed (Settings, Personalization, Colors).
-    internal static void FollowWindows()
+    /// The colours of Windows' mode for apps, light or dark, now and whenever it is changed (Settings, Personalization, Colors),
+    /// unless one of them was chosen here.
+    static void FollowWindows(string chosen)
     {
+        theme = chosen;
         Tint();
         // comes on a thread of its own, and for many settings
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, e) => { if (e.Category == Microsoft.Win32.UserPreferenceCategory.General) Application.Current?.Dispatcher.BeginInvoke(Tint); };
@@ -1590,7 +1599,7 @@ public partial class MainWindow : Window
 
     static void Tint()
     {
-        var now = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0) is 1;
+        var now = theme is "Light" or "Dark" ? theme == "Light" : Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0) is 1;
         if (now == light) return;
         light = now;
         var colours = (ResourceDictionary)Application.LoadComponent(new Uri($"/BackupLabs;component/{(light ? "Light" : "Theme")}.xaml", UriKind.Relative));

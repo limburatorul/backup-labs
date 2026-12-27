@@ -53,8 +53,8 @@
             <Button x:Name="PizzaButton" Style="{StaticResource Pizza}" Content="&#x1F355; Buy me a pizza" HorizontalAlignment="Stretch" Margin="0,10,0,0" Click="Pizza_Click"
                     AutomationProperties.Name="Buy me a pizza" ToolTip="Optional. It goes toward code signing and a Steam listing."/>
             <CheckBox x:Name="AutostartBox" Content="Start with Windows" Margin="2,18,0,0" Click="Autostart_Click"/>
-            <Button x:Name="FormatsButton" Style="{StaticResource Link}" Content="Date and time format &#x25BE;" FontSize="12.5" HorizontalAlignment="Left" Margin="2,10,0,0" Click="Formats_Click"
-                    AutomationProperties.Name="Date and time format" ToolTip="How Backup Labs shows dates and times. Windows and the names of the backups stay as they are.">
+            <Button x:Name="FormatsButton" Style="{StaticResource Link}" Content="Theme and date format &#x25BE;" FontSize="12.5" HorizontalAlignment="Left" Margin="2,10,0,0" Click="Formats_Click"
+                    AutomationProperties.Name="Theme and date format" ToolTip="Light or dark, and how Backup Labs shows dates and times. Windows and the names of the backups stay as they are.">
               <Button.ContextMenu><ContextMenu/></Button.ContextMenu>
             </Button>
             <!-- sister apps that add something here, filled by ShowWorksWith -->

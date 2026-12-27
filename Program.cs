@@ -79,7 +79,6 @@ static class Program
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources = (ResourceDictionary)Application.LoadComponent(new Uri("/BackupLabs;component/Theme.xaml", UriKind.Relative));
-        MainWindow.FollowWindows();
         var window = new MainWindow(show);
         if (!args.Contains("--tray")) window.Show();
         window.NewJobFor(paths.Concat(Store.Take()));
