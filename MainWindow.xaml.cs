@@ -28,7 +28,6 @@ namespace Backup;
 public partial class MainWindow : Window
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunValue = "Backup Labs";
-    internal static readonly Brush Warning = new SolidColorBrush(Color.FromRgb(0xFF, 0xC4, 0x5C));
 
     readonly AppSettings app;
     Job job;                        // the one on screen
@@ -69,7 +68,7 @@ public partial class MainWindow : Window
             Store.Save(app);
         }
         PlaceWindow();
-        VersionText.Text = "v" + Updater.Current;
+        VersionText.Text = "  v" + Updater.Current;
         Ecosystem.WriteCard(Updater.Current.ToString());
         Ecosystem.WriteJobs(app.Jobs.Select(j => j.Shared())); // a PC where they were never shared yet
         ShowWorksWith();
@@ -96,9 +95,8 @@ public partial class MainWindow : Window
         Bind(CompressionPanel, v => job.Compression = Enum.Parse<CompressionLevel>(v));
         Bind(IntervalPanel, v => { job.IntervalHours = int.Parse(v); Rescheduled(); });
         Bind(DayPanel, v => { job.Day = (DayOfWeek)int.Parse(v); Rescheduled(); });
-        HalfBar.Visibility = Times.TwelveHour ? Visibility.Visible : Visibility.Collapsed;
-        AmButton.Content = DateTimeFormatInfo.CurrentInfo.AMDesignator;
-        PmButton.Content = DateTimeFormatInfo.CurrentInfo.PMDesignator;
+        FillFormats();
+        UseFormats();
         Bind(HalfPanel, v => { job.At = job.At % 720 + (v == "PM" ? 720 : 0); Rescheduled(); });
         Bind(KeepBar, v => job.SmartKeep = v == "Smart");
 
@@ -179,7 +177,7 @@ public partial class MainWindow : Window
         CompressionLabel.Visibility = CompressionBar.Visibility = zip ? Visibility.Visible : Visibility.Collapsed;
         PasswordLabel.Visibility = PasswordRow.Visibility = job.Format == "Encrypted" ? Visibility.Visible : Visibility.Collapsed;
         PasswordState.Text = job.Password == "" ? "Not set yet." : "Saved.";
-        PasswordState.Foreground = job.Password == "" ? Warning : (Brush)FindResource("Dim");
+        PasswordState.SetResourceReference(TextBlock.ForegroundProperty, job.Password == "" ? "Warn" : "Dim");
         KeepBox.Visibility = job.SmartKeep ? Visibility.Collapsed : Visibility.Visible;
         KeepText.Text = job.SmartKeep ? "All from the last 24 h, one a day for a month, one a week for a year." : "backups";
         DeleteJobButton.IsEnabled = app.Jobs.Count > 1 && running != job;
@@ -195,7 +193,7 @@ public partial class MainWindow : Window
         if (Schedule.Next(job.IntervalHours, job.At, job.Day, job.LastRun, job.Since) is DateTime due)
         {
             if (job.RetryAfter > due) due = job.RetryAfter;
-            when.Add(waiting ? "when the drive is connected" : due <= DateTime.Now ? "within a minute" : Times.Show(due, job.IntervalHours == 168 ? "ddd d MMM" : "d MMM"));
+            when.Add(waiting ? "when the drive is connected" : due <= DateTime.Now ? "within a minute" : (job.IntervalHours == 168 ? $"{due:ddd} " : "") + Times.Show(due));
         }
         if (job.RealTime) when.Add("on changes");
         if (job.OnDriveConnected && !waiting) when.Add("when the drive is plugged in");
@@ -205,7 +203,7 @@ public partial class MainWindow : Window
         if (cts != null) return;
         var problem = Problem(job) ?? (waiting ? $"Waiting for the backup drive ({Path.GetPathRoot(job.Destination)}), which isn't connected." : null);
         Status.Text = problem ?? note ?? job.LastResult + (Unpluggable(job) ? "  ·  safe to unplug the drive" : "");
-        Status.Foreground = problem != null ? Warning : (Brush)FindResource("Dim");
+        Status.SetResourceReference(TextBlock.ForegroundProperty, problem != null ? "Warn" : "Dim");
         TrayText(TrayTip.Text(app.Jobs, DateTime.Now, Problem, Drives.Missing, j => Unpluggable(j) && !Drives.Missing(j)));
     }
 
@@ -272,6 +270,52 @@ public partial class MainWindow : Window
     {
         TimeBox.Text = Times.Clock(job.At);
         Select(HalfPanel, job.At < 720 ? "AM" : "PM");
+    }
+
+    // ---- how dates and times are shown: as in Windows, unless chosen here ----
+
+    void FillFormats()
+    {
+        var example = new DateTime(DateTime.Today.Year, 12, 31, 14, 30, 0); // no doubt which is the day and which the month
+        void Add(string part, string value, string header)
+        {
+            var item = new MenuItem { Header = header, Tag = (part, value) };
+            item.Click += (_, _) =>
+            {
+                if (part == "day") app.DateFormat = value; else app.TimeFormat = value;
+                Store.Save(app);
+                UseFormats();
+                loading = true;
+                ShowTime();
+                loading = false;
+                UpdateJobStatuses();
+                Refresh();
+                SnapshotList.Items.Refresh();
+                VersionList.Items.Refresh();
+            };
+            FormatsButton.ContextMenu.Items.Add(item);
+        }
+        Add("day", "", $"Dates as in Windows ({example:d})");
+        foreach (var day in Times.Days) Add("day", day, example.ToString("d", Times.Made(day, "")));
+        FormatsButton.ContextMenu.Items.Add(new Separator());
+        Add("clock", "", $"Times as in Windows ({example:t})");
+        foreach (var clock in new[] { "12", "24" }) Add("clock", clock, example.ToString("t", Times.Made("", clock)));
+    }
+
+    void UseFormats()
+    {
+        Times.Use(app.DateFormat, app.TimeFormat);
+        foreach (var m in FormatsButton.ContextMenu.Items.OfType<MenuItem>())
+            m.IsChecked = ((string, string))m.Tag is var (part, value) && value == (part == "day" ? app.DateFormat : app.TimeFormat);
+        HalfBar.Visibility = Times.TwelveHour ? Visibility.Visible : Visibility.Collapsed;
+        AmButton.Content = Times.Format.AMDesignator;
+        PmButton.Content = Times.Format.PMDesignator;
+    }
+
+    void Formats_Click(object sender, RoutedEventArgs e)
+    {
+        FormatsButton.ContextMenu.PlacementTarget = FormatsButton;
+        FormatsButton.ContextMenu.IsOpen = true;
     }
 
     void TimeBox_LostFocus(object sender, RoutedEventArgs e)
@@ -439,7 +483,7 @@ public partial class MainWindow : Window
         try { NetLabs.ExportPc(); }
         catch (Exception x) when (x is InvalidOperationException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            Status.Text = x.Message; Status.Foreground = Warning; return;
+            Status.Text = x.Message; Status.SetResourceReference(TextBlock.ForegroundProperty, "Warn"); return;
         }
         AddSources(new[] { NetLabs.PcFolder });
     }
@@ -448,7 +492,7 @@ public partial class MainWindow : Window
     {
         if (ConnectHome(null, null) is not HomeLink link) return;
         try { await NetLabs.ExportHome(link); }
-        catch (InvalidOperationException x) { Status.Text = x.Message; Status.Foreground = Warning; return; }
+        catch (InvalidOperationException x) { Status.Text = x.Message; Status.SetResourceReference(TextBlock.ForegroundProperty, "Warn"); return; }
         AddSources(new[] { NetLabs.HomeFolder(new Uri(link.Address)) });
     }
 
@@ -490,7 +534,7 @@ public partial class MainWindow : Window
         var before = app.Databases.FirstOrDefault(d => job.Sources.Any(s => string.Equals(s, d.Folder, StringComparison.OrdinalIgnoreCase)));
         if (ConnectDb(before, null, true) is not DbLink link) return;
         try { Databases.WriteMarker(link); }
-        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { Status.Text = x.Message; Status.Foreground = Warning; return; }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { Status.Text = x.Message; Status.SetResourceReference(TextBlock.ForegroundProperty, "Warn"); return; }
         SourceList.Items.Refresh(); // the row of a server added again names its databases anew
         AddSources(new[] { link.Folder });
     }
@@ -524,7 +568,7 @@ public partial class MainWindow : Window
         var done = new List<string>();
         foreach (var name in names)
         {
-            Status.Foreground = (Brush)FindResource("Dim");
+            Status.SetResourceReference(TextBlock.ForegroundProperty, "Dim");
             Status.Text = $"Putting {name} back on {server}…";
             try { await Databases.Restore(link, folder, name, CancellationToken.None); done.Add(name); }
             catch (Exception x) when (x is InvalidOperationException or IOException or UnauthorizedAccessException)
@@ -732,8 +776,8 @@ public partial class MainWindow : Window
 
     void SavePassword_Click(object sender, RoutedEventArgs e)
     {
-        if (PasswordBox.Password.Length < 8) { PasswordState.Text = "Use at least 8 characters."; PasswordState.Foreground = Warning; return; }
-        if (PasswordBox.Password != PasswordAgain.Password) { PasswordState.Text = "The two passwords differ."; PasswordState.Foreground = Warning; return; }
+        if (PasswordBox.Password.Length < 8) { PasswordState.Text = "Use at least 8 characters."; PasswordState.SetResourceReference(TextBlock.ForegroundProperty, "Warn"); return; }
+        if (PasswordBox.Password != PasswordAgain.Password) { PasswordState.Text = "The two passwords differ."; PasswordState.SetResourceReference(TextBlock.ForegroundProperty, "Warn"); return; }
         var changed = job.Password != "";
         job.Password = Crypto.Protect(PasswordBox.Password);
         PasswordBox.Clear();
@@ -866,6 +910,15 @@ public partial class MainWindow : Window
                 settle.Stop();
                 foreach (var j in app.Jobs.Where(j => j.OnDriveConnected && Problem(j) == null && Drives.Present(j)))
                     if (j.LastRun is not DateTime last || DateTime.Now - last > TimeSpan.FromMinutes(10)) j.Requested = true;
+                // a drive under its letter that isn't known: said once, or the job would wait for the old one without a word
+                foreach (var j in app.Jobs.Where(j => j.OnDriveConnected && !j.ToldMissing && Problem(j) == null && !Drives.Present(j) && Drives.Volume(j.Destination) != ""))
+                {
+                    j.ToldMissing = true;
+                    var root = Path.GetPathRoot(j.Destination);
+                    Store.Log($"{j.Name}: not started, {root} isn't the drive it was set up with");
+                    Alert.Post($"{j.Name}: is this the backup drive?", $"{root} is connected, but it isn't the drive this backup was set up with. If it is the right one, back up now and Backup Labs will know it.",
+                        "Back up now", () => { Drives.Accept(j); j.Requested = true; j.RetryAfter = default; Pump(); });
+                }
                 Save();
                 Pump();
             };
@@ -885,7 +938,7 @@ public partial class MainWindow : Window
         RestoreOpenButton.IsEnabled = false;
         ProgressLine.Value = 0;
         ProgressLine.Visibility = Visibility.Visible;
-        Status.Foreground = (Brush)FindResource("Dim");
+        Status.SetResourceReference(TextBlock.ForegroundProperty, "Dim");
         Status.Text = "Counting files…";
         UpdateJobStatuses();
         Refresh();
@@ -947,6 +1000,8 @@ public partial class MainWindow : Window
             var o = j.Options();
             var r = j.OpenFiles ? await RunElevated(j, progress, token) : await Task.Run(() => Engine.Run(o, Store.Log, progress, token));
             j.LastRun = DateTime.Now;
+            j.DestVolume = Drives.Volume(j.Destination);
+            j.LastBackup = Path.GetFileName(r.Snapshot);
             j.LastResult = o.Zip == null
                 ? $"{r.Copied:N0} copied ({Size(r.BytesCopied)}), {r.Linked:N0} unchanged"
                 : $"{r.Copied:N0} files archived ({Size(r.BytesCopied)} → {Size(new FileInfo(r.Snapshot).Length)})";
@@ -1037,7 +1092,8 @@ public partial class MainWindow : Window
         if (cts != null) { cts.Cancel(); Status.Text = "Cancelling…"; return; }
         job.Requested = true;
         job.RetryAfter = default;
-        if (!Due(job)) { Status.Text = Problem(job) ?? (Drives.Missing(job) ? "The backup drive isn't connected." : ""); Status.Foreground = Warning; job.Requested = false; return; }
+        Drives.Accept(job);
+        if (!Due(job)) { Status.Text = Problem(job) ?? (Drives.Missing(job) ? "The backup drive isn't connected." : ""); Status.SetResourceReference(TextBlock.ForegroundProperty, "Warn"); job.Requested = false; return; }
         Pump();
     }
 
@@ -1046,7 +1102,7 @@ public partial class MainWindow : Window
     public sealed record Snapshot(string Path)
     {
         public string Name => System.IO.Path.GetFileName(Path);
-        public string Label => When(Path, d => Times.Show(d, "d MMMM yyyy", "T"));
+        public string Label => When(Path, d => Times.Show(d, "T"));
         public bool Encrypted { get; } = Sealed(Path); // read once: it opens the file
         public string Detail => !Engine.IsArchive(Path) ? "folders" : (Encrypted ? "encrypted · " : "zip · ") + Size(new FileInfo(Path).Length);
     }
@@ -1066,8 +1122,8 @@ public partial class MainWindow : Window
     {
         public string Name => V.Name;
         public string Folder => System.IO.Path.GetDirectoryName(V.OriginalPath) ?? "";
-        public string When => Times.Show(V.Modified, "d MMM yyyy");
-        public string Detail => $"{Size(V.Size)} · backup of {When(V.Snapshot, d => d.ToString("d MMM"))}";
+        public string When => Times.Show(V.Modified);
+        public string Detail => $"{Size(V.Size)} · backup of {When(V.Snapshot, Times.Day)}";
     }
 
     // A backup opened from Explorer, shown alone in the Restore panel wherever it is; null: the job's backups.
@@ -1185,7 +1241,7 @@ public partial class MainWindow : Window
     {
         var another = TargetFolder.IsChecked == true;
         RestoreFolderRow.Visibility = another ? Visibility.Visible : Visibility.Collapsed;
-        RestoreNote.Foreground = another ? (Brush)FindResource("Dim") : Warning;
+        RestoreNote.SetResourceReference(TextBlock.ForegroundProperty, another ? "Dim" : "Warn");
         RestoreNote.Text = another
             ? "The backup's layout is recreated inside this folder: drive letter first, then the original path."
             : "Files that differ are overwritten with the backed-up version. Files that aren't in the backup are left alone.";
@@ -1374,6 +1430,8 @@ public partial class MainWindow : Window
         Ask.Say(this, "Connect to Claude", string.Join("\n\n", said));
     }
 
+    void Studio_Click(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("https://protagonistlabs.app/?utm_source=backuplabs&utm_medium=app&utm_campaign=header") { UseShellExecute = true });
+
     void Pizza_Click(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("https://buymeacoffee.com/protagonistlabs") { UseShellExecute = true });
 
     async void CheckUpdates_Click(object sender, RoutedEventArgs e)
@@ -1520,17 +1578,45 @@ public partial class MainWindow : Window
 
     static int Dwm(IntPtr h, int attr, int value) => DwmSetWindowAttribute(h, attr, ref value, sizeof(int));
 
+    static bool light;
+
+    /// The colours of Windows' mode for apps, light or dark, now and whenever it is changed (Settings, Personalization, Colors).
+    internal static void FollowWindows()
+    {
+        Tint();
+        // comes on a thread of its own, and for many settings
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, e) => { if (e.Category == Microsoft.Win32.UserPreferenceCategory.General) Application.Current?.Dispatcher.BeginInvoke(Tint); };
+    }
+
+    static void Tint()
+    {
+        var now = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0) is 1;
+        if (now == light) return;
+        light = now;
+        var colours = (ResourceDictionary)Application.LoadComponent(new Uri($"/BackupLabs;component/{(light ? "Light" : "Theme")}.xaml", UriKind.Relative));
+        foreach (var key in colours.Keys)
+            if (colours[key] is SolidColorBrush brush) Application.Current.Resources[key] = brush;
+        foreach (Window w in Application.Current.Windows)
+            if (!w.AllowsTransparency && new WindowInteropHelper(w).Handle is var h and not 0) Frame(h); // an alert has no frame
+    }
+
+    /// The parts of a window that Windows draws.
+    static void Frame(IntPtr h)
+    {
+        Dwm(h, 20, light ? 0 : 1);                       // title bar and acrylic
+        Dwm(h, 34, light ? 0x00E1DAD5 : 0x003A2F2A);     // border, 0x00BBGGRR
+        Dwm(h, 36, light ? 0x00231D1A : 0x00F6EEE8);     // caption text
+    }
+
     internal static void Glass(Window w)
     {
         var h = new WindowInteropHelper(w).Handle;
         HwndSource.FromHwnd(h).CompositionTarget.BackgroundColor = Colors.Transparent; // else partial alpha composes over black
-        Dwm(h, 20, 1);                                   // dark title bar
+        Frame(h);
         var m = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
         DwmExtendFrameIntoClientArea(h, ref m);
         if (Dwm(h, 38, 3) != 0)                          // acrylic; missing before Windows 11 22H2
-            w.Background = new SolidColorBrush(Color.FromRgb(0x0A, 0x0D, 0x13));
+            w.SetResourceReference(BackgroundProperty, "Ground");
         Dwm(h, 33, 2);                                   // rounded corners
-        Dwm(h, 34, 0x003A2F2A);                          // border, 0x00BBGGRR
-        Dwm(h, 36, 0x00F6EEE8);                          // caption text
     }
 }

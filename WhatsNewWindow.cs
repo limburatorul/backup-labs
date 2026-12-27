@@ -98,7 +98,9 @@ public sealed class WhatsNewWindow : Window
         body.Children.Add(close);
         body.Children.Add(navScroll);
         body.Children.Add(right);
-        Content = new Border { Background = new SolidColorBrush(Color.FromArgb(0xB3, 0x0A, 0x0D, 0x13)), Child = body }; // the main window's floor
+        var floor = new Border { Child = body };
+        floor.SetResourceReference(Border.BackgroundProperty, "DialogFloor");
+        Content = floor;
 
         BuildNav();
         // the version running, which is the newest unless this build is older than its own notes
@@ -119,7 +121,7 @@ public sealed class WhatsNewWindow : Window
             }
             int index = i;
             var row = new DockPanel { Width = 166 }; // the button's template centres its content: the row spans it
-            var when = Dim(new TextBlock { Text = i == 0 ? "Latest" : r.Date.ToString("d MMM", CultureInfo.InvariantCulture), FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+            var when = Dim(new TextBlock { Text = i == 0 ? "Latest" : Times.Day(r.Date), FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
             DockPanel.SetDock(when, Dock.Right);
             row.Children.Add(when);
             row.Children.Add(new TextBlock { Text = r.Version, VerticalAlignment = VerticalAlignment.Center });
@@ -143,8 +145,15 @@ public sealed class WhatsNewWindow : Window
 
         banner.Child = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = Banner(r) };
         notes.Children.Clear();
-        notes.Children.Add(Dim(new TextBlock { Text = r.Date.ToString("d MMMM yyyy", CultureInfo.InvariantCulture), Margin = new Thickness(0, 0, 0, 8) }));
-        foreach (var line in r.Lines)
+        notes.Children.Add(Dim(new TextBlock { Text = Times.Day(r.Date), Margin = new Thickness(0, 0, 0, 8) }));
+        AddLines(notes, r.Lines);
+        notesScroll.ScrollToTop();
+    }
+
+    /// The lines of a release's notes, with their points, headings and bold parts; the update window shows them too.
+    internal static void AddLines(StackPanel notes, IEnumerable<string> lines)
+    {
+        foreach (var line in lines)
         {
             var text = line.Trim();
             if (text.StartsWith("- "))
@@ -166,7 +175,6 @@ public sealed class WhatsNewWindow : Window
                 notes.Children.Add(p);
             }
         }
-        notesScroll.ScrollToTop();
     }
 
     static TextBlock Dim(TextBlock t)
@@ -178,7 +186,8 @@ public sealed class WhatsNewWindow : Window
     /// A line of the notes with its **bold** parts in bold.
     static TextBlock Rich(string text)
     {
-        var t = new TextBlock { TextWrapping = TextWrapping.Wrap, LineHeight = 20, Foreground = new SolidColorBrush(Color.FromRgb(0xD6, 0xDE, 0xEA)) };
+        var t = new TextBlock { TextWrapping = TextWrapping.Wrap, LineHeight = 20 };
+        t.SetResourceReference(TextBlock.ForegroundProperty, "Body");
         var parts = text.Split("**");
         for (int i = 0; i < parts.Length; i++)
             if (parts[i] != "") t.Inlines.Add(new Run(parts[i]) { FontWeight = i % 2 == 1 ? FontWeights.SemiBold : FontWeights.Normal });

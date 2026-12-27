@@ -488,8 +488,9 @@ Check(Kept(Ecosystem.StashJobId), "nor no file at all");
     }
     var at = new DateTime(2026, 12, 25, 14, 5, 9);
     string Plain(string s) => s.Replace('\u202f', ' '); // the space some ICU versions put before PM
-    In("en-US", () => Check(Plain(Times.Show(at)) == "25 Dec, 2:05 PM" && Plain(Times.Show(at, "d MMMM yyyy", "T")) == "25 December 2026, 2:05:09 PM", "times: 2:05 PM where Windows uses a 12-hour clock"));
-    In("ro-RO", () => Check(Times.Show(at).EndsWith(", 14:05") && Times.Clock(65) is "01:05" or "1:05", "times: 14:05 where it uses a 24-hour one"));
+    In("en-US", () => Check(Plain(Times.Show(at)) == "12/25/2026, 2:05 PM" && Plain(Times.Show(at, "T")) == "12/25/2026, 2:05:09 PM", "times: 12/25/2026, 2:05 PM in the US"));
+    In("en-GB", () => Check(Times.Show(at) == "25/12/2026, 14:05", "times: 25/12/2026, 14:05 in the UK"));
+    In("ro-RO", () => Check(Times.Show(at) == "25.12.2026, 14:05" && Times.Clock(65) is "01:05" or "1:05", "times: 14:05 where it uses a 24-hour one"));
     foreach (var name in new[] { "en-US", "ro-RO" })
         In(name, () => Check(new[] { ("9:30 PM", 1290), ("9:30pm", 1290), (" 9 pm ", 1260), ("9PM", 1260), ("21:30", 1290), ("21", 1260), ("9:05", 545), ("09:05", 545), ("0", 0), ("12 AM", 0), ("12:15 pm", 735) }
             .All(c => Times.Minutes(c.Item1) == c.Item2) && new[] { "", "24", "25:00", "13 PM", "9:60", "noon" }.All(c => Times.Minutes(c) == null), $"times: typed either way in {name}, nonsense refused"));
@@ -501,10 +502,69 @@ Check(Kept(Ecosystem.StashJobId), "nor no file at all");
     var lost = System.Globalization.CultureInfo.GetCultures(System.Globalization.CultureTypes.SpecificCultures).Where(c =>
     {
         var ok = true;
-        In(c.Name, () => ok = new[] { 0, 65, 720, 1290 }.All(m => Times.Minutes(Times.Clock(m), Times.TwelveHour ? m >= 720 : null) == m));
+        In(c.Name, () => ok = new[] { "", "12", "24" }.All(clock =>
+        {
+            Times.Use("", clock);
+            return (clock == "" || Times.TwelveHour == (clock == "12")) && new[] { 0, 65, 720, 1290 }.All(m => Times.Minutes(Times.Clock(m), Times.TwelveHour ? m >= 720 : null) == m);
+        }));
+        Times.Use("", "");
         return !ok;
     }).Select(c => c.Name).ToList();
     Check(lost.Count == 0, $"times: what the time box shows reads back the same in every region {string.Join(" ", lost)}");
+}
+// ---- dates and times in a format of the app's own, whatever Windows uses ----
+foreach (var name in new[] { "en-US", "ro-RO", "ja-JP" })
+{
+    var mine = System.Globalization.CultureInfo.CurrentCulture;
+    System.Globalization.CultureInfo.CurrentCulture = new(name, useUserOverride: false);
+    var at = new DateTime(2026, 12, 5, 14, 5, 9);
+    var windows = Times.Show(at);
+    var shown = Times.Days.Take(4).Select(d => { Times.Use(d, "24"); return Times.Show(at, "T"); }).ToList();
+    Times.Use("junk", "junk");
+    var junk = Times.Show(at);
+    Times.Use("dd/MM/yyyy", "");
+    var half = Times.Show(at);
+    Times.Use("", "");
+    System.Globalization.CultureInfo.CurrentCulture = mine;
+    Check(shown.SequenceEqual(["12/05/2026, 14:05:09", "05/12/2026, 14:05:09", "05.12.2026, 14:05:09", "2026-12-05, 14:05:09"]) && junk == windows
+        && half == "05/12/2026" + windows[windows.IndexOf(',')..], $"times: the app's own format in {name}, and only the part that was chosen");
+}
+// ---- the light and the dark colours ----
+{
+    Dictionary<string, uint> Colours(string file) => System.Xml.Linq.XDocument.Load(Path.Combine(AppContext.BaseDirectory, file)).Root!.Elements().Where(e => e.Name.LocalName == "SolidColorBrush")
+        .ToDictionary(e => e.Attributes().First(a => a.Name.LocalName == "Key").Value, e => Convert.ToUInt32(e.Attribute("Color")!.Value[1..].PadLeft(8, 'F'), 16));
+    double Light(uint c)
+    {
+        double Part(int shift) { var v = (c >> shift & 255) / 255.0; return v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4); }
+        return 0.2126 * Part(16) + 0.7152 * Part(8) + 0.0722 * Part(0);
+    }
+    var (dark, light) = (Colours("Theme.xaml"), Colours("Light.xaml"));
+    Check(dark.Count > 0 && dark.Keys.Order().SequenceEqual(light.Keys.Order()), "colours: the light ones have every name of the dark ones");
+    foreach (var (name, set) in new[] { ("dark", dark), ("light", light) })
+    {
+        double Contrast(string a, string b) { var (x, y) = (Light(set[a]), Light(set[b])); return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05); }
+        var poor = new[] { "Text", "Body", "Dim", "Dimmer", "Warn" }.SelectMany(t => new[] { "Ground", "Card", "Menu" }.Select(b => (t, b))).Append(("OnAccent", "Accent")).Where(p => Contrast(p.Item1, p.Item2) < 4.5).ToList();
+        Check(poor.Count == 0, $"colours: {name} texts can be read, 4.5 to 1 or better {string.Join(" ", poor)}");
+    }
+}
+// ---- a backup drive whose volume id changed ----
+{
+    var dest = Path.Combine(root, "stick");
+    Directory.CreateDirectory(Path.Combine(dest, "2026-12-25_104834"));
+    var here = Drives.Volume(dest);
+    Job Made(string volume, string last) => new() { Destination = dest, DestVolume = volume, LastBackup = last, OnDriveConnected = true };
+    const string oldId = @"\\?\Volume{00000000-0000-0000-0000-000000000000}\";
+    var known = Made(here, "");
+    var moved = Made(oldId, "2026-12-25_104834");
+    var other = Made(oldId, "2026-12-26_120000");
+    var before = Made(oldId, "");
+    Check(here != "" && !Drives.Missing(known) && !Drives.Missing(moved) && moved.DestVolume == here, "backup drive: known by its id, or by the job's last backup on it when the id changed");
+    Check(Drives.Missing(other) && Drives.Missing(before) && other.DestVolume == oldId, "backup drive: another one under the known letter is not taken for it");
+    Drives.Accept(before);
+    Check(!Drives.Missing(before) && before.DestVolume == here, "backup drive: Back up now takes the one that is there");
+    var off = new Job { Destination = @"B:\x", DestVolume = oldId, OnDriveConnected = true };
+    Drives.Accept(off);
+    Check(Drives.Missing(off) && off.DestVolume == oldId, "backup drive: not connected stays not connected");
 }
 // ---- the order of the job list ----
 {

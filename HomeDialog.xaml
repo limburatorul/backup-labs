@@ -3,23 +3,23 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Net Labs Home" Width="480" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="Transparent"
-        Foreground="#E8EEF6" FontFamily="Segoe UI" FontSize="14">
-  <Grid Background="#B30A0D13">
+        Foreground="{DynamicResource Text}" FontFamily="Segoe UI" FontSize="14">
+  <Grid Background="{DynamicResource DialogFloor}">
     <StackPanel Margin="24,20,24,20">
       <TextBlock x:Name="Heading" Text="Back up Net Labs Home" FontSize="20" FontWeight="SemiBold"/>
-      <TextBlock x:Name="About" Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,4,0,16"
+      <TextBlock x:Name="About" Foreground="{DynamicResource Dim}" TextWrapping="Wrap" Margin="0,4,0,16"
                  Text="Its lists, rules, profiles, services, records and DHCP settings. Backup Labs makes a key on it for this PC; the password isn't kept."/>
-      <TextBlock Text="Address" Foreground="{StaticResource Dim}" Margin="0,0,0,4"/>
+      <TextBlock Text="Address" Foreground="{DynamicResource Dim}" Margin="0,0,0,4"/>
       <TextBox x:Name="AddressBox" AutomationProperties.Name="Address" ToolTip="192.168.1.10, or 192.168.1.10:3000"/>
-      <TextBlock Text="Password" Foreground="{StaticResource Dim}" Margin="0,12,0,4"/>
+      <TextBlock Text="Password" Foreground="{DynamicResource Dim}" Margin="0,12,0,4"/>
       <PasswordBox x:Name="PasswordBox" AutomationProperties.Name="Password"/>
       <StackPanel x:Name="CodeRow" Visibility="Collapsed">
-        <TextBlock Text="Code from your authenticator app" Foreground="{StaticResource Dim}" Margin="0,12,0,4"/>
+        <TextBlock Text="Code from your authenticator app" Foreground="{DynamicResource Dim}" Margin="0,12,0,4"/>
         <TextBox x:Name="CodeBox" AutomationProperties.Name="Code from your authenticator app"/>
       </StackPanel>
       <StackPanel x:Name="ListRows" Visibility="Collapsed">
-        <TextBlock Text="Apps to back up" Foreground="{StaticResource Dim}" Margin="0,16,0,4"/>
-        <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="10" Padding="6">
+        <TextBlock Text="Apps to back up" Foreground="{DynamicResource Dim}" Margin="0,16,0,4"/>
+        <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="10" Padding="6">
           <ListBox x:Name="AppList" Background="Transparent" BorderThickness="0" MaxHeight="220" AutomationProperties.Name="Apps to back up">
             <ListBox.ItemTemplate>
               <DataTemplate>
@@ -28,10 +28,10 @@
             </ListBox.ItemTemplate>
           </ListBox>
         </Border>
-        <TextBlock Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,8,0,0"
+        <TextBlock Foreground="{DynamicResource Dim}" TextWrapping="Wrap" Margin="0,8,0,0"
                    Text="An app that gets its first backup in Homeport later is taken along by itself."/>
       </StackPanel>
-      <TextBlock x:Name="Status" Foreground="{StaticResource Dim}" TextWrapping="Wrap" Margin="0,14,0,0"/>
+      <TextBlock x:Name="Status" Foreground="{DynamicResource Dim}" TextWrapping="Wrap" Margin="0,14,0,0"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
         <Button Content="Cancel" Margin="0,0,10,0" IsCancel="True"/>
         <Button x:Name="ConnectButton" Style="{StaticResource Primary}" Content="Connect" IsDefault="True" Click="Connect_Click"/>

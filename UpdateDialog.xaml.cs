@@ -21,7 +21,8 @@ public partial class UpdateDialog : Window
         else { WindowStartupLocation = WindowStartupLocation.CenterScreen; ShowInTaskbar = true; }
         this.release = release;
         SourceInitialized += (_, _) => MainWindow.Glass(this);
-        Notes.Text = release.Notes.Trim() == "" ? "No release notes." : release.Notes.Trim();
+        var lines = release.Notes.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        WhatsNewWindow.AddLines(Notes, lines.Length == 0 ? ["No release notes."] : lines);
         Heading.Text = $"Backup Labs {release.Version} is available";
         Sub.Text = $"You have {Updater.Current}. The installer is {MainWindow.Size(release.AssetSize)}. Windows will ask for permission to install it.";
         Closed += (_, _) => cancel.Cancel();

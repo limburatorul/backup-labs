@@ -4,9 +4,9 @@
         xmlns:local="clr-namespace:Backup"
         Title="Backup Labs" Width="1040" Height="880" MinWidth="940" MinHeight="780"
         WindowStartupLocation="CenterScreen" Background="Transparent"
-        FontFamily="Segoe UI" FontSize="14" Foreground="#E8EEF6">
+        FontFamily="Segoe UI" FontSize="14" Foreground="{DynamicResource Text}">
   <!-- floor under the acrylic so text stays readable over a bright wallpaper -->
-  <Border Background="#990A0D13">
+  <Border Background="{DynamicResource Floor}">
     <Grid>
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="260"/>
@@ -14,14 +14,12 @@
       </Grid.ColumnDefinitions>
 
       <!-- ===== sidebar: the app and its jobs ===== -->
-      <Border Background="#26000000" BorderBrush="{StaticResource Edge}" BorderThickness="0,0,1,0">
+      <Border Background="{DynamicResource Side}" BorderBrush="{DynamicResource Edge}" BorderThickness="0,0,1,0">
         <DockPanel Margin="20,22,16,20">
           <StackPanel DockPanel.Dock="Top">
-            <TextBlock Text="Backup Labs" FontSize="22" FontWeight="SemiBold"/>
-            <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-              <TextBlock x:Name="VersionText" Foreground="{StaticResource Dimmer}" FontFamily="{StaticResource Mono}" FontSize="12" VerticalAlignment="Center"/>
-              <Button x:Name="UpdateCheckButton" Style="{StaticResource Link}" Content="Check for updates" FontSize="12.5" Margin="12,0,0,0" Click="CheckUpdates_Click"/>
-            </StackPanel>
+            <TextBlock FontSize="22" FontWeight="SemiBold"><Run Text="Backup Labs"/><Run x:Name="VersionText" Foreground="{DynamicResource Dimmer}" FontSize="13" FontWeight="Normal"/></TextBlock>
+            <TextBlock FontSize="12.5" Foreground="{DynamicResource Dim}">by <Hyperlink Style="{StaticResource Quiet}" FontWeight="SemiBold" Click="Studio_Click">Protagonist Labs</Hyperlink></TextBlock>
+            <Button x:Name="UpdateCheckButton" Style="{StaticResource Link}" Content="Check for updates" FontSize="12.5" HorizontalAlignment="Left" Margin="0,10,0,0" Click="CheckUpdates_Click"/>
             <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
               <Button Style="{StaticResource Link}" Content="What's new" FontSize="12.5" Click="WhatsNew_Click"/>
               <Button Style="{StaticResource Link}" Content="Connect to Claude" FontSize="12.5" Margin="12,0,0,0" Click="ConnectClaude_Click"
@@ -55,9 +53,13 @@
             <Button x:Name="PizzaButton" Style="{StaticResource Pizza}" Content="&#x1F355; Buy me a pizza" HorizontalAlignment="Stretch" Margin="0,10,0,0" Click="Pizza_Click"
                     AutomationProperties.Name="Buy me a pizza" ToolTip="Optional. It goes toward code signing and a Steam listing."/>
             <CheckBox x:Name="AutostartBox" Content="Start with Windows" Margin="2,18,0,0" Click="Autostart_Click"/>
+            <Button x:Name="FormatsButton" Style="{StaticResource Link}" Content="Date and time format &#x25BE;" FontSize="12.5" HorizontalAlignment="Left" Margin="2,10,0,0" Click="Formats_Click"
+                    AutomationProperties.Name="Date and time format" ToolTip="How Backup Labs shows dates and times. Windows and the names of the backups stay as they are.">
+              <Button.ContextMenu><ContextMenu/></Button.ContextMenu>
+            </Button>
             <!-- sister apps that add something here, filled by ShowWorksWith -->
-            <TextBlock Text="Works with" Foreground="{StaticResource Dimmer}" FontSize="12" Margin="2,22,0,0"/>
-            <StackPanel x:Name="WorksWith" Margin="2,0,0,0" TextElement.Foreground="{StaticResource Dim}" TextElement.FontSize="12"/>
+            <TextBlock Text="Works with" Foreground="{DynamicResource Dimmer}" FontSize="12" Margin="2,22,0,0"/>
+            <StackPanel x:Name="WorksWith" Margin="2,0,0,0" TextElement.Foreground="{DynamicResource Dim}" TextElement.FontSize="12"/>
           </StackPanel>
           <ListBox x:Name="JobList" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Jobs"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="JobList_SelectionChanged">
@@ -65,7 +67,7 @@
               <DataTemplate>
                 <StackPanel>
                   <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                  <TextBlock Text="{Binding Status}" Foreground="{StaticResource Dim}" FontSize="12.5" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding Status}" Foreground="{DynamicResource Dim}" FontSize="12.5" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
               </DataTemplate>
             </ListBox.ItemTemplate>
@@ -86,7 +88,7 @@
 
           <StackPanel>
             <TextBox x:Name="NameBox" Style="{StaticResource TitleBox}" AutomationProperties.Name="Job name" LostFocus="NameBox_LostFocus"/>
-            <TextBlock x:Name="Summary" Foreground="{StaticResource Dim}" Margin="0,2,0,0" Typography.NumeralAlignment="Tabular"/>
+            <TextBlock x:Name="Summary" Foreground="{DynamicResource Dim}" Margin="0,2,0,0" Typography.NumeralAlignment="Tabular"/>
           </StackPanel>
 
           <!-- folders -->
@@ -115,7 +117,7 @@
               </StackPanel>
               <TextBlock Text="TO BACK UP" Style="{StaticResource Eyebrow}" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
-            <Border Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="14" Padding="6">
+            <Border Grid.Row="1" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="14" Padding="6">
               <Grid>
                 <ListBox x:Name="SourceList" Background="Transparent" BorderThickness="0" SelectionMode="Extended"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Folders and files to back up"
@@ -129,7 +131,7 @@
                   </ListBox.ItemTemplate>
                 </ListBox>
                 <TextBlock x:Name="EmptyHint" Text="Nothing yet. Add folders, a whole drive, or single files."
-                           Foreground="{StaticResource Dimmer}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                           Foreground="{DynamicResource Dimmer}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
               </Grid>
             </Border>
           </Grid>
@@ -187,7 +189,7 @@
               <PasswordBox x:Name="PasswordBox" Width="190" AutomationProperties.Name="New password"/>
               <PasswordBox x:Name="PasswordAgain" Width="190" Margin="8,0,0,0" AutomationProperties.Name="Repeat the password"/>
               <Button Content="Save" Margin="8,0,0,0" Click="SavePassword_Click"/>
-              <TextBlock x:Name="PasswordState" Foreground="{StaticResource Dim}" FontSize="12.5" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
+              <TextBlock x:Name="PasswordState" Foreground="{DynamicResource Dim}" FontSize="12.5" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
             </DockPanel>
 
             <TextBlock Grid.Row="3" Text="EXCLUDE" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" Margin="2,10,18,0"/>
@@ -220,7 +222,7 @@
                   </StackPanel>
                 </Border>
                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                  <TextBlock Text="at" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                  <TextBlock Text="at" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" Margin="0,0,10,0"/>
                   <TextBox x:Name="TimeBox" Width="80" FontFamily="{StaticResource Mono}" HorizontalContentAlignment="Center"
                            AutomationProperties.Name="Time of day" ToolTip="Like 9:30 PM or 21:30. If the PC is off then, the backup runs when it is next on."
                            LostFocus="TimeBox_LostFocus" KeyDown="TimeBox_KeyDown"/>
@@ -256,12 +258,12 @@
               </Border>
               <TextBox x:Name="KeepBox" Width="64" Margin="10,0,0,0" FontFamily="{StaticResource Mono}" HorizontalContentAlignment="Center"
                        AutomationProperties.Name="Number of backups to keep" LostFocus="KeepBox_LostFocus"/>
-              <TextBlock x:Name="KeepText" Foreground="{StaticResource Dim}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="10,0,0,0"/>
+              <TextBlock x:Name="KeepText" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="10,0,0,0"/>
             </DockPanel>
           </Grid>
 
           <!-- footer -->
-          <Border Grid.Row="4" Margin="0,20,0,0" Padding="0,16,0,0" BorderBrush="{StaticResource Edge}" BorderThickness="0,1,0,0">
+          <Border Grid.Row="4" Margin="0,20,0,0" Padding="0,16,0,0" BorderBrush="{DynamicResource Edge}" BorderThickness="0,1,0,0">
             <StackPanel>
               <ProgressBar x:Name="ProgressLine" Visibility="Collapsed" Margin="0,0,0,14" AutomationProperties.Name="Progress"/>
               <DockPanel>
@@ -270,7 +272,7 @@
                 <Button DockPanel.Dock="Right" Content="Log" Margin="0,0,10,0" Click="Log_Click"/>
                 <Button x:Name="SkipButton" DockPanel.Dock="Right" Content="Skip this one" Margin="0,0,10,0" Visibility="Collapsed" Click="Skip_Click"
                         ToolTip="Gives up on the backup that is due and stops trying it. The next one runs at its usual time."/>
-                <TextBlock x:Name="Status" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,14,0"
+                <TextBlock x:Name="Status" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" Margin="0,0,14,0"
                            TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"
                            ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
               </DockPanel>
@@ -296,7 +298,7 @@
               </Border>
               <StackPanel>
                 <TextBlock Text="Restore" FontSize="28" FontWeight="SemiBold"/>
-                <TextBlock x:Name="RestoreSub" Foreground="{StaticResource Dim}" Margin="0,2,0,0"/>
+                <TextBlock x:Name="RestoreSub" Foreground="{DynamicResource Dim}" Margin="0,2,0,0"/>
               </StackPanel>
             </DockPanel>
 
@@ -307,7 +309,7 @@
                 <RowDefinition Height="*"/>
               </Grid.RowDefinitions>
               <TextBlock Text="BACKUPS, NEWEST FIRST" Style="{StaticResource Eyebrow}"/>
-              <Border Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="14" Padding="6">
+              <Border Grid.Row="1" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="14" Padding="6">
                 <Grid>
                   <ListBox x:Name="SnapshotList" Background="Transparent" BorderThickness="0" SelectionMode="Single"
                            ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Backups"
@@ -315,7 +317,7 @@
                     <ListBox.ItemTemplate>
                       <DataTemplate>
                         <DockPanel>
-                          <TextBlock DockPanel.Dock="Right" Text="{Binding Detail}" Foreground="{StaticResource Dim}"
+                          <TextBlock DockPanel.Dock="Right" Text="{Binding Detail}" Foreground="{DynamicResource Dim}"
                                      FontFamily="{StaticResource Mono}" FontSize="12.5" VerticalAlignment="Center"/>
                           <TextBlock Text="{Binding Label}" Typography.NumeralAlignment="Tabular"/>
                         </DockPanel>
@@ -323,7 +325,7 @@
                     </ListBox.ItemTemplate>
                   </ListBox>
                   <TextBlock x:Name="NoSnapshots" Text="No backups in the destination yet." Visibility="Collapsed"
-                             Foreground="{StaticResource Dimmer}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                             Foreground="{DynamicResource Dimmer}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
                 </Grid>
               </Border>
             </Grid>
@@ -340,7 +342,7 @@
                 <Button x:Name="SearchButton" DockPanel.Dock="Right" Content="Search" Margin="8,0,0,0" Click="Search_Click"/>
                 <TextBox x:Name="SearchBox" AutomationProperties.Name="File name contains" KeyDown="SearchBox_KeyDown"/>
               </DockPanel>
-              <Border Grid.Row="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="14" Padding="6">
+              <Border Grid.Row="2" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="14" Padding="6">
                 <Grid>
                   <ListBox x:Name="VersionList" Background="Transparent" BorderThickness="0" SelectionMode="Single"
                            ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="File versions"
@@ -350,18 +352,18 @@
                         <DockPanel>
                           <StackPanel DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="{Binding When}" FontFamily="{StaticResource Mono}" FontSize="12.5" HorizontalAlignment="Right"/>
-                            <TextBlock Text="{Binding Detail}" Foreground="{StaticResource Dim}" FontFamily="{StaticResource Mono}" FontSize="12" HorizontalAlignment="Right"/>
+                            <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource Dim}" FontFamily="{StaticResource Mono}" FontSize="12" HorizontalAlignment="Right"/>
                           </StackPanel>
                           <StackPanel>
                             <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Text="{Binding Folder}" Foreground="{StaticResource Dim}" FontSize="12.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Folder}"/>
+                            <TextBlock Text="{Binding Folder}" Foreground="{DynamicResource Dim}" FontSize="12.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Folder}"/>
                           </StackPanel>
                         </DockPanel>
                       </DataTemplate>
                     </ListBox.ItemTemplate>
                   </ListBox>
                   <TextBlock x:Name="SearchHint" Text="Every version of a file across all backups of this job."
-                             Foreground="{StaticResource Dimmer}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                             Foreground="{DynamicResource Dimmer}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
                 </Grid>
               </Border>
             </Grid>
@@ -386,13 +388,13 @@
               <TextBlock x:Name="RestoreNote" TextWrapping="Wrap" Margin="2,12,0,0"/>
             </StackPanel>
 
-            <Border Grid.Row="3" Margin="0,20,0,0" Padding="0,16,0,0" BorderBrush="{StaticResource Edge}" BorderThickness="0,1,0,0">
+            <Border Grid.Row="3" Margin="0,20,0,0" Padding="0,16,0,0" BorderBrush="{DynamicResource Edge}" BorderThickness="0,1,0,0">
               <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                   <Button Content="Back" Margin="0,0,10,0" Click="RestoreBack_Click"/>
                   <Button x:Name="RestoreStartButton" Style="{StaticResource Primary}" Content="Restore" IsEnabled="False" Click="RestoreStart_Click"/>
                 </StackPanel>
-                <TextBlock x:Name="RestoreStatus" Foreground="{StaticResource Dim}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,14,0"/>
+                <TextBlock x:Name="RestoreStatus" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,14,0"/>
               </DockPanel>
             </Border>
           </Grid>
@@ -413,7 +415,7 @@
                       ToolTip="Look for disks again, after plugging one in."/>
               <StackPanel>
                 <TextBlock Text="Clone a drive" FontSize="28" FontWeight="SemiBold"/>
-                <TextBlock Text="A whole disk, sector by sector: an SD card, a USB stick, a hard disk or SSD." Foreground="{StaticResource Dim}" Margin="0,2,0,0"/>
+                <TextBlock Text="A whole disk, sector by sector: an SD card, a USB stick, a hard disk or SSD." Foreground="{DynamicResource Dim}" Margin="0,2,0,0"/>
               </StackPanel>
             </DockPanel>
 
@@ -435,7 +437,7 @@
                 <DataTemplate x:Key="DiskItem">
                   <StackPanel>
                     <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
-                    <TextBlock Text="{Binding Detail}" Foreground="{StaticResource Dim}" FontSize="12.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource Dim}" FontSize="12.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
                   </StackPanel>
                 </DataTemplate>
                 <Style x:Key="DiskRow" TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
@@ -454,9 +456,9 @@
                     <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Click="CloneImageIn_Click"/>
                     <TextBox x:Name="ImageInBox" AutomationProperties.Name="Image file to write" LostFocus="CloneInputs_Changed"/>
                   </DockPanel>
-                  <TextBlock x:Name="ImageInInfo" Foreground="{StaticResource Dim}" FontSize="12.5" Margin="2,8,0,0" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="ImageInInfo" Foreground="{DynamicResource Dim}" FontSize="12.5" Margin="2,8,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
-                <Border x:Name="SourceDisksBox" Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="14" Padding="6">
+                <Border x:Name="SourceDisksBox" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="14" Padding="6">
                   <ListBox x:Name="SourceDisks" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Disk to copy"
                            ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemTemplate="{StaticResource DiskItem}"
                            ItemContainerStyle="{StaticResource DiskRow}" SelectionChanged="CloneInputs_Changed"/>
@@ -472,9 +474,9 @@
                     <TextBox x:Name="ImageOutBox" AutomationProperties.Name="Image file to create" LostFocus="CloneInputs_Changed"/>
                   </DockPanel>
                   <TextBlock Text="A raw .img: Etcher, Win32 Disk Imager and dd read it, and so does Image file → disk here. On an NTFS drive, empty space takes no room in it."
-                             Foreground="{StaticResource Dim}" FontSize="12.5" Margin="2,8,0,0" TextWrapping="Wrap"/>
+                             Foreground="{DynamicResource Dim}" FontSize="12.5" Margin="2,8,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
-                <Border x:Name="TargetDisksBox" Background="{StaticResource Panel}" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="14" Padding="6" Visibility="Collapsed">
+                <Border x:Name="TargetDisksBox" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="14" Padding="6" Visibility="Collapsed">
                   <ListBox x:Name="TargetDisks" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Disk to write to"
                            ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemTemplate="{StaticResource DiskItem}"
                            ItemContainerStyle="{StaticResource DiskRow}" SelectionChanged="CloneInputs_Changed"/>
@@ -503,7 +505,7 @@
               <TextBlock x:Name="CloneNote" TextWrapping="Wrap" Margin="2,10,0,0"/>
             </StackPanel>
 
-            <Border Grid.Row="4" Margin="0,18,0,0" Padding="0,16,0,0" BorderBrush="{StaticResource Edge}" BorderThickness="0,1,0,0">
+            <Border Grid.Row="4" Margin="0,18,0,0" Padding="0,16,0,0" BorderBrush="{DynamicResource Edge}" BorderThickness="0,1,0,0">
               <StackPanel>
                 <ProgressBar x:Name="CloneProgress" Visibility="Collapsed" Margin="0,0,0,14" AutomationProperties.Name="Clone progress"/>
                 <DockPanel>
@@ -511,7 +513,7 @@
                     <Button x:Name="CloneBackButton" Content="Back" Margin="0,0,10,0" Click="CloneBack_Click"/>
                     <Button x:Name="CloneStartButton" Style="{StaticResource Primary}" Content="Create image" IsEnabled="False" Click="CloneStart_Click"/>
                   </StackPanel>
-                  <TextBlock x:Name="CloneStatus" Foreground="{StaticResource Dim}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,14,0"
+                  <TextBlock x:Name="CloneStatus" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,14,0"
                              ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </DockPanel>
               </StackPanel>

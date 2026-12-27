@@ -2,6 +2,13 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.14.0 | 2026-12-27 | Light mode, and dates your way
+- **Backup Labs follows Windows between light and dark**, also when you switch while it is open.
+- **Dates are shown the way Windows shows them**, as times already were. For another format only in Backup Labs, click Date and time format, under Start with Windows. The names of the backups stay as they are.
+- **A backup set to run when its drive is plugged in no longer stops without a word.** Windows can give a drive a new ID, after formatting or in another USB port, and Backup Labs then didn't know it any more. Now it knows the drive by your last backup on it, asks when it isn't sure, and Back up now takes the drive that is there.
+- The version is beside the name, with a link to Protagonist Labs under it.
+- The notes in the update window have their bold text and points.
+
 ## 1.13.3 | 2026-12-27 | Easier to read
 - **The quieter text is brighter throughout the app**: labels, dates, hints and results.
 - The update window shows its whole message without being made wider.

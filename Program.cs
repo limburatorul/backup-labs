@@ -79,50 +79,13 @@ static class Program
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources = (ResourceDictionary)Application.LoadComponent(new Uri("/BackupLabs;component/Theme.xaml", UriKind.Relative));
+        MainWindow.FollowWindows();
         var window = new MainWindow(show);
         if (!args.Contains("--tray")) window.Show();
         window.NewJobFor(paths.Concat(Store.Take()));
         app.Run();
         return 0;
     }
-}
-
-// A USB disk can come back under another letter; its volume id stays.
-static class Drives
-{
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    static extern bool GetVolumeNameForVolumeMountPoint(string mountPoint, StringBuilder volumeName, int size);
-
-    public static string Volume(string path)
-    {
-        var root = Path.IsPathFullyQualified(path) ? Path.GetPathRoot(path) : null;
-        if (string.IsNullOrEmpty(root) || root.StartsWith(@"\\")) return "";
-        var name = new StringBuilder(64);
-        return GetVolumeNameForVolumeMountPoint(root, name, name.Capacity) ? name.ToString() : "";
-    }
-
-    /// Whether the job's backup drive is connected; follows it to a new letter if it moved.
-    public static bool Present(Job j)
-    {
-        if (j.DestVolume == "") return Directory.Exists(Path.GetPathRoot(j.Destination) ?? "");
-        if (Volume(j.Destination) == j.DestVolume) return true;
-        foreach (var d in DriveInfo.GetDrives())
-            if (Volume(d.Name) == j.DestVolume)
-            {
-                var rel = Path.GetRelativePath(Path.GetPathRoot(j.Destination)!, j.Destination);
-                j.Destination = rel == "." ? d.Name : Path.Combine(d.Name, rel);
-                Store.Log($"{j.Name}: the backup drive is now {d.Name}");
-                return true;
-            }
-        return false;
-    }
-
-    /// Whether a backup has to wait for its drive. A job set to run when the drive is plugged in waits for that very drive;
-    /// any other only while no drive has the destination's letter, so a stick that was replaced or formatted still works.
-    /// A network folder is never waited for: asking an offline one takes seconds, and this is asked every 20 on the UI thread.
-    public static bool Missing(Job j) => j.OnDriveConnected ? !Present(j)
-        : Path.GetPathRoot(j.Destination) is { Length: > 0 } root && !root.StartsWith(@"\\")
-          && new DriveInfo(root).DriveType == DriveType.NoRootDirectory && !Present(j);
 }
 
 // Open files need a shadow copy, and that needs administrator rights, so such a job runs in a second,

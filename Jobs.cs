@@ -4,6 +4,8 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -32,6 +34,7 @@ public sealed class Job
     public DateTime? LastRun { get; set; }
     public DateTime? LastAttempt { get; set; }        // the end of the last run, failed ones too; LastRun (the schedule's) moves only on success
     public string LastResult { get; set; } = "";
+    public string LastBackup { get; set; } = "";      // the file or folder name of the last good one: tells the drive when its volume id changed
 
     // runtime only
     [JsonIgnore] public DateTime RetryAfter;
@@ -79,6 +82,8 @@ public sealed class AppSettings
     public List<DbLink> Databases { get; set; } = new(); // the database servers jobs back up (Databases.cs)
     public double[]? Window { get; set; }             // the window's left, top, width, height when last closed (not maximized)
     public bool Maximized { get; set; }
+    public string DateFormat { get; set; } = "";      // one of Times.Days, "" as Windows shows dates
+    public string TimeFormat { get; set; } = "";      // "12" | "24", "" as Windows shows times
     public string JobOrder { get; set; } = "Newest";  // the job list: Newest | Next | Name | Added (see JobOrder)
 }
 
@@ -231,22 +236,41 @@ public static class JobOrder
     }
 }
 
-/// Times of day the way Windows is set to show them (Settings, Time & language, Region): 2:30 PM or 14:30.
+/// Dates and times the way Windows is set to show them (Settings, Time & language, Region): 12/26/2026, 2:30 PM or 26.12.2026, 14:30.
+/// Or the way chosen in Backup Labs, for those who want another one only here.
 public static class Times
 {
-    public static string Show(DateTime t, string day = "d MMM", string time = "t") => t.ToString(day) + ", " + t.ToString(time);
+    public static readonly string[] Days = ["MM/dd/yyyy", "dd/MM/yyyy", "dd.MM.yyyy", "yyyy-MM-dd", "d MMM yyyy"];
+    static DateTimeFormatInfo? own;
+    public static DateTimeFormatInfo Format => own ?? DateTimeFormatInfo.CurrentInfo;
 
-    /// Whether Windows shows a 12-hour clock: AM and PM are then buttons beside the time.
-    public static bool TwelveHour => DateTimeFormatInfo.CurrentInfo is { AMDesignator: not "", PMDesignator: not "" } f && f.ShortTimePattern.Contains('t');
+    public static void Use(string day, string clock) => own = Made(day, clock);
+
+    /// Windows' format with the chosen parts put in; null when nothing (or nothing known, in a hand-edited file) is chosen.
+    public static DateTimeFormatInfo? Made(string day, string clock)
+    {
+        if (!Days.Contains(day) && clock is not ("12" or "24")) return null;
+        var f = (DateTimeFormatInfo)DateTimeFormatInfo.CurrentInfo.Clone();
+        if (Days.Contains(day)) (f.DateSeparator, f.ShortDatePattern) = ("/", day);
+        if (clock is "12" or "24") (f.TimeSeparator, f.ShortTimePattern, f.LongTimePattern) = clock == "12" ? (":", "h:mm tt", "h:mm:ss tt") : (":", "HH:mm", "HH:mm:ss");
+        if (clock == "12" && (f.AMDesignator == "" || f.PMDesignator == "")) (f.AMDesignator, f.PMDesignator) = ("AM", "PM"); // not every language has them
+        return f;
+    }
+
+    public static string Day(DateTime t) => t.ToString("d", Format);
+    public static string Show(DateTime t, string time = "t") => Day(t) + ", " + t.ToString(time, Format);
+
+    /// Whether times are shown on a 12-hour clock: AM and PM are then buttons beside the time.
+    public static bool TwelveHour => Format is { AMDesignator: not "", PMDesignator: not "" } f && f.ShortTimePattern.Contains('t');
 
     /// Minutes after midnight, as text and back; on a 12-hour clock without AM or PM, which `pm` gives back. What is typed
     /// may be in either form, whatever Windows uses: 9:30 PM, 9pm, 21:30, 21. An AM or PM that is typed wins over `pm`.
-    public static string Clock(int minutes) => DateTime.Today.AddMinutes(minutes).ToString(TwelveHour ? "h:mm" : "t");
+    public static string Clock(int minutes) => DateTime.Today.AddMinutes(minutes).ToString(TwelveHour ? "h:mm" : "t", Format);
 
     public static int? Minutes(string typed, bool? pm = null)
     {
-        foreach (var culture in new[] { CultureInfo.CurrentCulture, CultureInfo.InvariantCulture })
-            if (DateTime.TryParseExact(typed, ["t", "H:mm", "%H", "h:mm tt", "h:mmtt", "h tt", "htt"], culture, DateTimeStyles.AllowWhiteSpaces, out var t))
+        foreach (var format in new[] { Format, DateTimeFormatInfo.InvariantInfo })
+            if (DateTime.TryParseExact(typed, ["t", "H:mm", "%H", "h:mm tt", "h:mmtt", "h tt", "htt"], format, DateTimeStyles.AllowWhiteSpaces, out var t))
                 return (pm is bool half && t.Hour is >= 1 and <= 12 && !typed.Any(char.IsLetter) ? t.Hour % 12 + (half ? 12 : 0) : t.Hour) * 60 + t.Minute;
         return null;
     }
@@ -294,4 +318,51 @@ public static class TrayTip
         return (jobs.Count > 1 && jobs.All(j => j.LastRun != null && !j.LastResult.StartsWith("Cancelled")) ? "All backups successful" : "Last backup successful")
             + $"\n{(all.Count > 1 ? last.Name + ", " : "")}{Times.Show(last.LastRun!.Value)}\n{Next()}" + (unpluggable(last) ? "\nSafe to unplug the drive" : "");
     }
+}
+
+// A USB disk can come back under another letter; its volume id stays.
+// The id can change too: after formatting, or, for a stick without a serial number of its own, in another USB port.
+static class Drives
+{
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool GetVolumeNameForVolumeMountPoint(string mountPoint, StringBuilder volumeName, int size);
+
+    public static string Volume(string path)
+    {
+        var root = Path.IsPathFullyQualified(path) ? Path.GetPathRoot(path) : null;
+        if (string.IsNullOrEmpty(root) || root.StartsWith(@"\\")) return "";
+        var name = new StringBuilder(64);
+        return GetVolumeNameForVolumeMountPoint(root, name, name.Capacity) ? name.ToString() : "";
+    }
+
+    /// Whether the job's backup drive is connected; follows it to a new letter if it moved.
+    public static bool Present(Job j)
+    {
+        if (j.DestVolume == "") return Directory.Exists(Path.GetPathRoot(j.Destination) ?? "");
+        if (Volume(j.Destination) == j.DestVolume) return true;
+        foreach (var d in DriveInfo.GetDrives())
+            if (Volume(d.Name) == j.DestVolume)
+            {
+                var rel = Path.GetRelativePath(Path.GetPathRoot(j.Destination)!, j.Destination);
+                j.Destination = rel == "." ? d.Name : Path.Combine(d.Name, rel);
+                Store.Log($"{j.Name}: the backup drive is now {d.Name}");
+                return true;
+            }
+        if (j.LastBackup == "" || !Path.Exists(Path.Combine(j.Destination, j.LastBackup))) return false;
+        j.DestVolume = Volume(j.Destination); // another id, but the job's last backup is on it
+        return true;
+    }
+
+    /// "Back up now" with an unknown drive under the destination's letter: the user says it is the one.
+    public static void Accept(Job j)
+    {
+        if (!Present(j) && Volume(j.Destination) is { Length: > 0 } here) j.DestVolume = here;
+    }
+
+    /// Whether a backup has to wait for its drive. A job set to run when the drive is plugged in waits for that very drive;
+    /// any other only while no drive has the destination's letter, so a stick that was replaced or formatted still works.
+    /// A network folder is never waited for: asking an offline one takes seconds, and this is asked every 20 on the UI thread.
+    public static bool Missing(Job j) => j.OnDriveConnected ? !Present(j)
+        : Path.GetPathRoot(j.Destination) is { Length: > 0 } root && !root.StartsWith(@"\\")
+          && new DriveInfo(root).DriveType == DriveType.NoRootDirectory && !Present(j);
 }

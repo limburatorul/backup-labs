@@ -46,13 +46,15 @@ sealed class Ask : Window
             var sign = new TextBlock
             {
                 Text = "\uE7BA", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 20,
-                Foreground = MainWindow.Warning, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 12, 0),
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 12, 0),
             };
+            sign.SetResourceReference(TextBlock.ForegroundProperty, "Warn");
             head.Children.Add(sign);
         }
         head.Children.Add(new TextBlock { Text = title, FontSize = 20, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
 
-        var body = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, LineHeight = 21, Foreground = new SolidColorBrush(Color.FromRgb(0xD6, 0xDE, 0xEA)) };
+        var body = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, LineHeight = 21 };
+        body.SetResourceReference(TextBlock.ForegroundProperty, "Body");
         var scroll = new ScrollViewer { Content = body, MaxHeight = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 12, 0, 0), Focusable = false };
 
         var safe = new Button { Content = question ? "No" : "OK", Style = (Style)Application.Current.FindResource("Primary"), IsDefault = true, IsCancel = true, MinWidth = 96 };
@@ -70,7 +72,9 @@ sealed class Ask : Window
         stack.Children.Add(head);
         stack.Children.Add(scroll);
         stack.Children.Add(buttons);
-        Content = new Border { Background = new SolidColorBrush(Color.FromArgb(0xB3, 0x0A, 0x0D, 0x13)), Child = stack };
+        var floor = new Border { Child = stack };
+        floor.SetResourceReference(Border.BackgroundProperty, "DialogFloor");
+        Content = floor;
         Loaded += (_, _) => safe.Focus();
     }
 }
@@ -155,9 +159,9 @@ sealed class Alert : Window
         var card = new Border
         {
             CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), Margin = new Thickness(10), Padding = new Thickness(16, 14, 14, 14),
-            Background = new SolidColorBrush(Color.FromRgb(0x14, 0x19, 0x22)),
             Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 4, Opacity = 0.45 },
         };
+        card.SetResourceReference(Border.BackgroundProperty, "Card");
         card.SetResourceReference(Border.BorderBrushProperty, "EdgeBright");
 
         var grid = new Grid();
@@ -183,11 +187,12 @@ sealed class Alert : Window
         heading = new TextBlock { Text = c.Title, FontSize = 14.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 6, 0) };
         top.Children.Add(heading);
         text.Children.Add(top);
-        text.Children.Add(new TextBlock
+        var body = new TextBlock
         {
             Text = c.Body, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), MaxHeight = 120, TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = new SolidColorBrush(Color.FromRgb(0xD6, 0xDE, 0xEA)),
-        });
+        };
+        body.SetResourceReference(TextBlock.ForegroundProperty, "Body");
+        text.Children.Add(body);
         var button = new Button
         {
             Content = c.Action, Style = (Style)Application.Current.FindResource("Primary"), HorizontalAlignment = HorizontalAlignment.Left,

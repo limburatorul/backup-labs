@@ -1,0 +1,33 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- the light colours, for every name of the dark ones in Theme.xaml -->
+  <SolidColorBrush x:Key="Panel" Color="#8CFFFFFF"/>
+  <SolidColorBrush x:Key="Edge" Color="#1F000000"/>
+  <SolidColorBrush x:Key="EdgeBright" Color="#40000000"/>
+  <SolidColorBrush x:Key="Text" Color="#1A1D23"/>
+  <SolidColorBrush x:Key="Body" Color="#2A303A"/>
+  <SolidColorBrush x:Key="Dim" Color="#454E5B"/>
+  <SolidColorBrush x:Key="Dimmer" Color="#556070"/>
+  <SolidColorBrush x:Key="Off" Color="#8C95A2"/>
+  <SolidColorBrush x:Key="Warn" Color="#8A4B00"/>
+  <SolidColorBrush x:Key="Accent" Color="#1F62D6"/>
+  <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="AccentSoft" Color="#2B1F62D6"/>
+  <SolidColorBrush x:Key="AccentLine" Color="#801F62D6"/>
+  <SolidColorBrush x:Key="Field" Color="#CCFFFFFF"/>
+  <SolidColorBrush x:Key="Well" Color="#A6FFFFFF"/>
+  <SolidColorBrush x:Key="Ground" Color="#F3F5F8"/>
+  <SolidColorBrush x:Key="Floor" Color="#B3F3F5F8"/>
+  <SolidColorBrush x:Key="DialogFloor" Color="#CCF3F5F8"/>
+  <SolidColorBrush x:Key="Side" Color="#0A000000"/>
+  <SolidColorBrush x:Key="Card" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="Menu" Color="#F7F8FA"/>
+  <SolidColorBrush x:Key="MenuEdge" Color="#D5DAE1"/>
+  <SolidColorBrush x:Key="MenuHover" Color="#E3E8EF"/>
+  <SolidColorBrush x:Key="Shine" Color="#000000"/>
+  <SolidColorBrush x:Key="RowHover" Color="#0F000000"/>
+  <SolidColorBrush x:Key="Rail" Color="#1F000000"/>
+  <SolidColorBrush x:Key="Thumb" Color="#40000000"/>
+  <SolidColorBrush x:Key="ThumbHover" Color="#66000000"/>
+  <SolidColorBrush x:Key="ThumbDrag" Color="#8C000000"/>
+</ResourceDictionary>

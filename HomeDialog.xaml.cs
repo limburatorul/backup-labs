@@ -93,7 +93,7 @@ public partial class HomeDialog : Window
     void Say(string text, bool problem = true)
     {
         Status.Text = text;
-        Status.Foreground = problem ? MainWindow.Warning : (Brush)FindResource("Dim");
+        Status.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, problem ? "Warn" : "Dim");
     }
 }
 

@@ -142,7 +142,7 @@ public partial class MainWindow
         var problem = Clone.Problem(Request(), disks);
         CloneStartButton.IsEnabled = problem == null;
         CloneStatus.Text = problem ?? "";
-        CloneStatus.Foreground = (Brush)FindResource("Dim");
+        CloneStatus.SetResourceReference(TextBlock.ForegroundProperty, "Dim");
 
         var notes = new List<string>();
         if (fromDisk && SourceDisk is { System: true } s)
@@ -152,7 +152,7 @@ public partial class MainWindow
         if (toDisk) notes.Add("The copy keeps the original's disk and partition ids, so it boots and its programs find their drives; Windows keeps it offline while the original is connected too.");
         notes.Add("Windows asks for administrator permission: whole disks can only be read and written with it.");
         CloneNote.Text = string.Join("\n", notes);
-        CloneNote.Foreground = toDisk && TargetDisk != null ? Warning : (Brush)FindResource("Dim");
+        CloneNote.SetResourceReference(TextBlock.ForegroundProperty, toDisk && TargetDisk != null ? "Warn" : "Dim");
     }
 
     void CloneImageIn_Click(object sender, RoutedEventArgs e)
@@ -175,7 +175,7 @@ public partial class MainWindow
     async void CloneStart_Click(object sender, RoutedEventArgs e)
     {
         if (cloning) { cts?.Cancel(); CloneStatus.Text = "Cancelling…"; return; }
-        if (cts != null) { CloneStatus.Text = "Wait for the backup that's running to finish."; CloneStatus.Foreground = Warning; return; }
+        if (cts != null) { CloneStatus.Text = "Wait for the backup that's running to finish."; CloneStatus.SetResourceReference(TextBlock.ForegroundProperty, "Warn"); return; }
         var r = Request();
         if (Clone.Problem(r, disks) is string problem) { CloneStatus.Text = problem; return; }
         if (r.Mode != "DiskToImage")
@@ -195,7 +195,7 @@ public partial class MainWindow
             c.IsEnabled = false;
         CloneProgress.Value = 0;
         CloneProgress.Visibility = Visibility.Visible;
-        CloneStatus.Foreground = (Brush)FindResource("Dim");
+        CloneStatus.SetResourceReference(TextBlock.ForegroundProperty, "Dim");
         CloneStatus.Text = "Waiting for administrator permission…";
         UpdateClone();
         Spin("Clone: waiting for administrator permission…");
@@ -210,19 +210,19 @@ public partial class MainWindow
             var done = outcome.Cloned!;
             CloneStatus.Text = $"Done: {Engine.Size(done.Read)} read, {Engine.Size(done.Written)} written to {done.Target}.";
             CloneNote.Text = string.Join("\n", done.Notes);
-            CloneNote.Foreground = (Brush)FindResource("Dim");
+            CloneNote.SetResourceReference(TextBlock.ForegroundProperty, "Dim");
         }
         catch (OperationCanceledException)
         {
             CloneStatus.Text = "Cancelled.";
             CloneNote.Text = r.Mode == "DiskToImage" ? "The unfinished image was deleted."
                 : $"Disk {r.TargetDisk} was left partly written: clone onto it again, or format it in Disk Management.";
-            CloneNote.Foreground = Warning;
+            CloneNote.SetResourceReference(TextBlock.ForegroundProperty, "Warn");
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or JsonException)
         {
             CloneStatus.Text = "Failed: " + ex.Message;
-            CloneStatus.Foreground = Warning;
+            CloneStatus.SetResourceReference(TextBlock.ForegroundProperty, "Warn");
             Store.Log("Clone failed: " + ex.Message);
         }
         cts.Dispose();
