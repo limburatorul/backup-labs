@@ -1095,9 +1095,9 @@ public partial class MainWindow : Window
         {
             process = Process.Start(new ProcessStartInfo(Ecosystem.SelfExe, args) { UseShellExecute = true, Verb = "runas" })!;
         }
-        catch (Win32Exception e) when (e.NativeErrorCode == 1223)
+        catch (Win32Exception e)
         {
-            throw new InvalidOperationException(declined);
+            throw new InvalidOperationException(AutoInstall.Refusal(e, declined));
         }
         while (!process.HasExited)
         {

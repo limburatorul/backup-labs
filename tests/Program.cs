@@ -678,6 +678,7 @@ foreach (var name in new[] { "en-US", "ro-RO", "ja-JP" })
         Check(AutoInstall.Refused(signed, own, new Version(0, 0, 1)) == "its installer is signed by someone else", "update: another signer is refused");
         Check(AutoInstall.Refused(signed, signed, new Version(0, 0, 1)) == "its installer is another program's", "update: the same signer's other program is refused");
         Check(AutoInstall.Unfit(changed) != null, "update: an exe outside Program Files can't be updated by the task");
+        Check(AutoInstall.Refusal(new System.ComponentModel.Win32Exception(1223), "no") == "no" && AutoInstall.Refusal(new System.ComponentModel.Win32Exception(1260), "no").StartsWith("Windows didn't give permission. "), "update: Windows refusing without asking is a message, not a crash");
     }
     finally { File.Delete(changed); }
     System.Xml.Linq.XNamespace t = "http://schemas.microsoft.com/windows/2004/02/mit/task";

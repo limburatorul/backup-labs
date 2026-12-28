@@ -70,8 +70,13 @@ static class AutoInstall
             await elevated.WaitForExitAsync();
             return elevated.ExitCode == 0 ? null : "Windows didn't accept the change. Nothing was changed.";
         }
-        catch (Win32Exception e) when (e.NativeErrorCode == 1223) { return "Windows' permission was declined, so nothing was changed."; }
+        catch (Win32Exception e) { return Refusal(e, "Windows' permission was declined, so nothing was changed."); }
     }
+
+    /// What to say when Windows didn't start the elevated copy: 1223 is a No in its prompt; on a managed PC the policy can
+    /// refuse without asking (1260), which closed the app in 1.15.0.
+    internal static string Refusal(Win32Exception e, string declined) =>
+        e.NativeErrorCode == 1223 ? declined : "Windows didn't give permission. " + new Win32Exception(e.NativeErrorCode).Message; // e.Message also names paths
 
     /// Why this copy can't be updated by the task, or null.
     internal static string? Unfit(string exe) =>
