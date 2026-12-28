@@ -11,6 +11,7 @@
     <Compile Include="..\Clone.cs" />
     <Compile Include="..\Ecosystem.cs" />
     <Compile Include="..\Updater.cs" />
+    <Compile Include="..\AutoInstall.cs" />
     <Compile Include="..\Jobs.cs" />
     <Compile Include="..\NetLabs.cs" />
     <Compile Include="..\Homeport.cs" />

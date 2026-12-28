@@ -77,6 +77,10 @@ Root: HKA; Subkey: "Software\Classes\BackupLabs.Backup"; ValueType: string; Valu
 Root: HKA; Subkey: "Software\Classes\BackupLabs.Backup\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExe},0"
 Root: HKA; Subkey: "Software\Classes\BackupLabs.Backup\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" --open ""%1"""
 
+[UninstallDelete]
+; what the update task downloaded, and its log (AutoInstall.cs)
+Type: filesandordirs; Name: "{app}\updates"
+
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 ; an update from inside the app or from Launchpad is silent: start the new version again, as the user, not elevated. Through
@@ -96,7 +100,7 @@ function QueryFullProcessImageNameW(Process: THandle; Flags: Cardinal; Name: Str
 function CloseHandle(Handle: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
 
 var
-  WasRunning, WasOpen: Boolean;
+  WasRunning, WasOpen, Stopped: Boolean;
 
 procedure NoteWindows(Exe: String);
 var
@@ -146,9 +150,21 @@ const
   OldKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{3B9E6A12-8C4D-4F7B-A1E5-6D2F0B8C9E34}_is1';
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
 
+{ Updates that install by themselves (AutoInstall.cs): the task goes with the app. Without it there is nothing to delete. }
+procedure RemoveUpdateTask();
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /F /TN "\Protagonist Labs\Backup Labs update"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  RegDeleteValue(HKLM, 'SOFTWARE\ProtagonistLabs\Backup Labs', 'InstallsUpdates');
+  RegDeleteKeyIfEmpty(HKLM, 'SOFTWARE\ProtagonistLabs\Backup Labs');
+  RegDeleteKeyIfEmpty(HKLM, 'SOFTWARE\ProtagonistLabs');
+end;
+
 { The app writes its own "Start with Windows" entry; don't leave it pointing at a deleted exe. }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
+  if CurUninstallStep = usUninstall then RemoveUpdateTask();
   if CurUninstallStep = usPostUninstall then
     RegDeleteValue(HKEY_CURRENT_USER, RunKey, 'Backup Labs');
 end;
@@ -236,8 +252,21 @@ begin
   end;
   NoteWindows('{#AppExe}');
   StopApp();
+  Stopped := True;
   MoveData();
   Result := '';
+end;
+
+{ Run by the update task, Setup is SYSTEM and sees none of the users' windows: the task says in which sessions the app ran, and
+  the app itself goes back there. Here and not in [Run], so that it also comes back after an installation that failed. }
+procedure DeinitializeSetup();
+var
+  ResultCode: Integer;
+  Sessions: String;
+begin
+  Sessions := ExpandConstant('{param:sessions|}');
+  if Stopped and (Sessions <> '') then
+    Exec(ExpandConstant('{app}\{#AppExe}'), '--return ' + Sessions, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

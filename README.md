@@ -69,7 +69,12 @@ Screenshots, a comparison with other backup tools and the full guide: **[protago
   `claude mcp add --scope user backup-labs -- "C:\Program Files\ProtagonistLabs\Backup Labs\BackupLabs.exe" --mcp`
 
 Nothing leaves your computer: no account, no cloud, no telemetry. The only network call is the update check
-against this repository's releases.
+against this repository's releases; untick "Automatic update checks" and it is made only when you click Check for updates.
+
+**Install updates automatically** (off by default) installs new versions without asking, when no backup runs and the window is
+closed or minimized. Windows asks for permission once, when you turn it on: it makes a scheduled task that runs as SYSTEM, takes
+no input, and installs only a newer Backup Labs whose installer is signed by the signer of the installed one (`AutoInstall.cs`).
+Its log is `updates\updates.log` in the program's folder. Turning it off, or uninstalling, deletes the task.
 
 ## Build
 
@@ -96,6 +101,7 @@ whose asset ends in `setup.exe` and checks it against the SHA-256 GitHub publish
 | `Ecosystem.cs` | the shared `%APPDATA%\ProtagonistLabs` folder: card, jobs file, sister apps, the apps' data job |
 | `MainWindow.xaml(.cs)` | the window, tray, scheduling, real-time watching |
 | `Updater.cs`, `UpdateDialog.xaml` | self-update from GitHub releases |
+| `AutoInstall.cs` | updates that install by themselves: the scheduled task, and what it accepts |
 | `installer/` | Inno Setup script and the icon generator |
 | `Mcp.cs` | the MCP server for AI agents (`--mcp`) |
 | `tests/` | engine checks (`--vss <file>` runs the shadow-copy check, needs admin); `mcp_check.py <exe>` checks `--mcp` end to end |

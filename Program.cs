@@ -5,8 +5,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Security.AccessControl;
-using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -21,14 +19,8 @@ static class Program
     public static string Instance => @"Local\limburatorul.BackupLabs" + (Ecosystem.TestRoot == null ? "" : ".Test");
 
     /// Exists while a backup, a restore or a clone runs: the installer, which stops the app, waits for its end
-    /// or refuses to start (PrepareToInstall in installer\BackupLabs.iss). For the whole PC and open to everyone, as the installer stops every
-    /// user's copy and may run as another user, the administrator.
-    public static Mutex BusyMark()
-    {
-        var access = new MutexSecurity();
-        access.AddAccessRule(new MutexAccessRule(new SecurityIdentifier(WellKnownSidType.WorldSid, null), MutexRights.FullControl, AccessControlType.Allow));
-        return MutexAcl.Create(false, Instance.Replace("Local", "Global") + ".Busy", out _, access);
-    }
+    /// or refuses to start (PrepareToInstall in installer\BackupLabs.iss).
+    public static Mutex BusyMark() => AutoInstall.Mark("Busy");
 
     [STAThread]
     static int Main(string[] args)
@@ -36,6 +28,10 @@ static class Program
         if (args.Length == 2 && args[0] == "--elevated-job") return Elevated.Run(args[1]);
         if (args.Length == 2 && args[0] == "--elevated-clone") return Elevated.RunClone(args[1]);
         if (args.Length == 2 && args[0] == "--elevated-netlabs") return Elevated.RunNetLabs(args[1]);
+
+        if (args.Length == 2 && args[0] == "--updates") return AutoInstall.Switch(args[1] == "on");
+        if (args.Length == 1 && args[0] == "--update") return AutoInstall.Update();
+        if (args.Length == 2 && args[0] == "--return") return AutoInstall.Return(args[1]);
 
         if (args.Length == 1 && args[0] == "--mcp") return Mcp.Serve();
         var instance = Instance;
@@ -79,6 +75,7 @@ static class Program
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources = (ResourceDictionary)Application.LoadComponent(new Uri("/BackupLabs;component/Theme.xaml", UriKind.Relative));
+        using var here = AutoInstall.Mark("Session" + System.Diagnostics.Process.GetCurrentProcess().SessionId);
         var window = new MainWindow(show);
         if (!args.Contains("--tray")) window.Show();
         window.NewJobFor(paths.Concat(Store.Take()));

@@ -21,7 +21,8 @@ namespace Backup;
 //     for it, then starts it through the shell. It asks for administrator rights (Backup Labs installs per
 //     machine since 1.6.0, in Program Files), waits for a running backup, restore or clone to end
 //     (Program.BusyMark), stops the app and starts the new version when it is done; a "no" to the UAC
-//     prompt leaves this version running as it was.
+//     prompt leaves this version running as it was;
+//   • without that prompt, when the user turned it on: AutoInstall.cs.
 public static class Updater
 {
     public const string Repo = "limburatorul/backup-labs";
@@ -76,10 +77,10 @@ public static class Updater
 
     public static void Dismiss(Release release) => dismissed = release.Tag;
 
-    /// Downloads the installer, reporting 0..1 progress. Returns its path.
-    public static async Task<string> Download(Release release, IProgress<double> progress, CancellationToken token)
+    /// Downloads the installer into the folder (the temp folder), reporting 0..1 progress. Returns its path.
+    public static async Task<string> Download(Release release, IProgress<double> progress, CancellationToken token, string? folder = null)
     {
-        var path = Path.Combine(Path.GetTempPath(), $"BackupLabs-{release.Version}-setup.exe");
+        var path = Path.Combine(folder ?? Path.GetTempPath(), $"BackupLabs-{release.Version}-setup.exe");
         using (var response = await http.GetAsync(release.AssetUrl, HttpCompletionOption.ResponseHeadersRead, token))
         {
             response.EnsureSuccessStatusCode();
@@ -105,17 +106,19 @@ public static class Updater
         }
         // The size catches a cut-off download; the checksum catches everything else. This file is about
         // to be run as an installer, so one that differs from what was published never is.
-        if (release.Sha256 != null)
+        if (release.Sha256 != null && !Same(path, release))
         {
-            string actual;
-            using (var file = File.OpenRead(path)) actual = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file));
-            if (!actual.Equals(release.Sha256, StringComparison.OrdinalIgnoreCase))
-            {
-                File.Delete(path);
-                throw new IOException("The download doesn't match the checksum GitHub published for it");
-            }
+            File.Delete(path);
+            throw new IOException("The download doesn't match the checksum GitHub published for it");
         }
         return path;
+    }
+
+    /// Whether the file is the release's installer, by its checksum.
+    public static bool Same(string path, Release release)
+    {
+        using var file = File.OpenRead(path);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file)).Equals(release.Sha256, StringComparison.OrdinalIgnoreCase);
     }
 
     /// Starts the installer, which installs for every user and so asks Windows for permission (UAC), then stops this

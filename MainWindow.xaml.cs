@@ -92,6 +92,8 @@ public partial class MainWindow : Window
         // turn on. The settings are saved at once, so turning it off is never mistaken for another first start.
         if (firstRun && !Ecosystem.Packaged) { AutostartBox.IsChecked = true; Store.Save(app); }
         if (AutostartBox.IsChecked == true) SetAutostart(true); // the exe may have moved since
+        ShowUpdateChoice();
+        if (Ecosystem.Packaged) AutoUpdateBox.Visibility = AutoInstallBox.Visibility = Visibility.Collapsed; // the Microsoft Store updates that copy
         Bind(FormatBar, v => { job.Format = v; });
         Bind(CompressionPanel, v => job.Compression = Enum.Parse<CompressionLevel>(v));
         Bind(IntervalPanel, v => { job.IntervalHours = int.Parse(v); Rescheduled(); });
@@ -126,7 +128,8 @@ public partial class MainWindow : Window
             NewJobFor(items);
         }), null, -1, false);
         SourceInitialized += (_, _) => Glass(this);
-        IsVisibleChanged += (_, e) => { if ((bool)e.NewValue) Dispatcher.BeginInvoke(FitToScreen); };
+        IsVisibleChanged += (_, e) => { if ((bool)e.NewValue) Dispatcher.BeginInvoke(FitToScreen); MarkOpen(); if (IsVisible) ShowUpdateChoice(); };
+        StateChanged += (_, _) => MarkOpen();
         Closing += (_, e) => { KeepPlacement(); if (!exiting) { e.Cancel = true; Hide(); } };
         // a window handle even while hidden in the tray, to hear about drives being plugged in
         var hwnd = new WindowInteropHelper(this).EnsureHandle();
@@ -805,6 +808,31 @@ public partial class MainWindow : Window
 
     void Autostart_Click(object sender, RoutedEventArgs e) => SetAutostart(AutostartBox.IsChecked == true);
 
+    async void AutoUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        app.AutoUpdate = AutoUpdateBox.IsChecked == true;
+        Save();
+        await CheckForUpdate(manual: false);
+    }
+
+    /// Installing them by itself is for the whole PC and includes looking for them.
+    void ShowUpdateChoice()
+    {
+        var installs = AutoInstall.On;
+        AutoInstallBox.IsChecked = installs;
+        AutoUpdateBox.IsChecked = installs || app.AutoUpdate;
+        AutoUpdateBox.IsEnabled = !installs;
+    }
+
+    async void AutoInstall_Click(object sender, RoutedEventArgs e)
+    {
+        AutoInstallBox.IsEnabled = false;
+        var said = await AutoInstall.Ask(AutoInstallBox.IsChecked == true);
+        AutoInstallBox.IsEnabled = true;
+        ShowUpdateChoice();
+        if (said != null) Ask.Say(this, "Install updates automatically", said);
+    }
+
     static void SetAutostart(bool on)
     {
         if (Ecosystem.TestRoot != null) return; // a test copy must not repoint the user's own autostart entry
@@ -1352,6 +1380,14 @@ public partial class MainWindow : Window
     }
 
     /// What's new waits for the window: after an update in the tray nothing opens until the user looks.
+    Mutex? openMark; // while it exists no update installs by itself, as that would take the window away
+    void MarkOpen()
+    {
+        var open = IsVisible && WindowState != WindowState.Minimized;
+        if (open) openMark ??= AutoInstall.Mark("Open");
+        else { openMark?.Dispose(); openMark = null; }
+    }
+
     void ShowWhatsNew()
     {
         if (IsVisible) WhatsNewWindow.OpenOnceAfterUpdate(app, this, Save);
@@ -1368,6 +1404,7 @@ public partial class MainWindow : Window
     /// Returns what to tell the user (only used by the manual check).
     async Task<string?> CheckForUpdate(bool manual)
     {
+        if (!manual && (!app.AutoUpdate || AutoInstall.On)) return null;
         if (updateDialog != null) { updateDialog.Activate(); return null; }
         if (updating) return manual ? "Installs when it's idle" : null; // its dialog was closed meanwhile
         if (Ecosystem.Packaged) return manual ? "The Microsoft Store keeps it up to date" : null;

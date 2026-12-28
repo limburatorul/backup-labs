@@ -50,7 +50,13 @@
                     ToolTip="A job for the settings and data of the Protagonist Labs apps on this PC. Covers and caches they can download again are left out."/>
             <Button x:Name="CloneOpenButton" Content="Clone a drive…" HorizontalAlignment="Stretch" Margin="0,10,0,0" Click="CloneOpen_Click"
                     ToolTip="Copy a whole disk (an SD card, a USB stick, a hard disk or SSD) to an image file or onto another disk."/>
-            <CheckBox x:Name="AutostartBox" Content="Start with Windows" HorizontalAlignment="Center" Margin="0,14,0,0" Click="Autostart_Click"/>
+            <StackPanel HorizontalAlignment="Center" Margin="0,14,0,0">
+              <CheckBox x:Name="AutostartBox" Content="Start with Windows" Click="Autostart_Click"/>
+              <CheckBox x:Name="AutoUpdateBox" Content="Automatic update checks" Margin="0,8,0,0" Click="AutoUpdate_Click"
+                        ToolTip="Tells you when there is a new version. Off, Backup Labs never brings up updates: use Check for updates when you want one."/>
+              <CheckBox x:Name="AutoInstallBox" Content="Install updates automatically" Margin="0,8,0,0" Click="AutoInstall_Click"
+                        ToolTip="New versions install in the background, without asking, when nothing runs and this window is closed or minimized. Windows asks for permission once, now. Only versions signed by the maker of this one are installed."/>
+            </StackPanel>
             <Button x:Name="FormatsButton" Style="{StaticResource Link}" Content="Theme and date format &#x25BE;" FontSize="12.5" HorizontalAlignment="Center" Margin="0,10,0,0" Click="Formats_Click"
                     AutomationProperties.Name="Theme and date format" ToolTip="Light or dark, and how Backup Labs shows dates and times. Windows and the names of the backups stay as they are.">
               <Button.ContextMenu><ContextMenu/></Button.ContextMenu>

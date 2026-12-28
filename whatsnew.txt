@@ -2,6 +2,12 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.15.0 | 2026-12-28 | Updates, the way you want them
+- **Install updates automatically**, a new choice under Start with Windows, off until you turn it on. New versions then install in the background, without a window and without a question from Windows. Windows asks for permission once, when you turn it on.
+- It waits while a backup, a restore or a clone runs, and while the window is open. Afterwards Backup Labs is back next to the clock.
+- It installs only a newer Backup Labs with the same digital signature as the one you have. Turning it off, or uninstalling, removes the scheduled task that does it.
+- **Automatic update checks** can be turned off: Backup Labs then never brings up an update, and Check for updates is there when you want one.
+
 ## 1.14.2 | 2026-12-28 | New buttons and a tidier window
 - **The buttons are less round and quieter**, so the main one stands out. The choices, fields and lists match them, in light and dark.
 - **The window is laid out more simply**: the buttons for adding folders and files are in one row above the list, and the sidebar is shorter.

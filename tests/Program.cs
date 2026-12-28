@@ -437,6 +437,8 @@ Check(Kept(Ecosystem.StashJobId), "nor no file at all");
     var s = new AppSettings { LastSeenVersion = "1.0.0" };
     Check(s.JustUpdated("1.1.0") && !s.JustUpdated("1.1.0") && s.JustUpdated("1.2.0"), "after an update: told once, also for settings from before RanVersion");
     Check(!new AppSettings().JustUpdated("1.1.0"), "a first install is not an update");
+    Check(Store.Parse("{}", DateTime.Now)!.AutoUpdate && !Store.Parse("""{ "AutoUpdate": false }""", DateTime.Now)!.AutoUpdate,
+          "update checks: on for settings from before the choice, off stays off");
 }
 // ---- the tray icon's tooltip, one case for each thing it can say ----
 {
@@ -659,6 +661,31 @@ foreach (var name in new[] { "en-US", "ro-RO", "ja-JP" })
     Check(csproj.Contains($"<Version>{heads[0][0]}</Version>"), "What's new: the newest release is the version being built");
 }
 
+// ---- updates that install by themselves: what the task accepts ----
+{
+    var signed = Path.GetFullPath(Path.Combine(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), @"..\..\..\dotnet.exe"));
+    var changed = Path.Combine(Path.GetTempPath(), $"bl-signed-{Guid.NewGuid():N}.exe");
+    var own = Environment.ProcessPath!; // just built, not signed
+    try
+    {
+        var altered = File.ReadAllBytes(signed);
+        altered[altered.Length / 2] ^= 1;
+        File.WriteAllBytes(changed, altered);
+        Check(AutoInstall.Signer(signed)?.Contains("Microsoft") == true, "signature: a signed file names its signer");
+        Check(AutoInstall.Signer(changed) == null, "signature: one byte changed after signing, refused");
+        Check(AutoInstall.Signer(own) == null && AutoInstall.Signer(changed + ".none") == null, "signature: unsigned or missing, refused");
+        Check(AutoInstall.Refused(changed, signed, new Version(0, 0, 1)) == "its installer has no valid signature", "update: a changed installer is refused");
+        Check(AutoInstall.Refused(signed, own, new Version(0, 0, 1)) == "its installer is signed by someone else", "update: another signer is refused");
+        Check(AutoInstall.Refused(signed, signed, new Version(0, 0, 1)) == "its installer is another program's", "update: the same signer's other program is refused");
+        Check(AutoInstall.Unfit(changed) != null, "update: an exe outside Program Files can't be updated by the task");
+    }
+    finally { File.Delete(changed); }
+    System.Xml.Linq.XNamespace t = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+    var task = System.Xml.Linq.XDocument.Parse(AutoInstall.Definition(@"C:\Program Files\A & B\BackupLabs.exe"));
+    Check(task.Descendants(t + "Command").Single().Value == @"C:\Program Files\A & B\BackupLabs.exe" && task.Descendants(t + "Arguments").Single().Value == "--update",
+          "update task: runs this exe with --update, nothing else");
+    Check(AutoInstall.Update() == 2, "update task: does nothing for anyone but SYSTEM");
+}
 // ---- a failed update check is a failure, never "nothing newer" ----
 bool CheckFails(string feed)
 {
