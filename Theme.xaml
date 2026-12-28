@@ -10,10 +10,13 @@
   <SolidColorBrush x:Key="Dimmer" Color="#A3AFC0"/>
   <SolidColorBrush x:Key="Off" Color="#6B7584"/>
   <SolidColorBrush x:Key="Warn" Color="#FFC45C"/>
-  <SolidColorBrush x:Key="Accent" Color="#4C8DFF"/>
-  <SolidColorBrush x:Key="OnAccent" Color="#06101F"/>
+  <SolidColorBrush x:Key="Accent" Color="#2E6BE6"/>
+  <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="AccentSoft" Color="#2B4C8DFF"/>
   <SolidColorBrush x:Key="AccentLine" Color="#804C8DFF"/>
+  <SolidColorBrush x:Key="Control" Color="#21FFFFFF"/>
+  <SolidColorBrush x:Key="ControlEdge" Color="#14FFFFFF"/>
+  <SolidColorBrush x:Key="Picked" Color="#3DFFFFFF"/>
   <SolidColorBrush x:Key="Field" Color="#40000000"/>
   <SolidColorBrush x:Key="Well" Color="#59000000"/>
   <SolidColorBrush x:Key="Ground" Color="#0A0D13"/>
@@ -39,25 +42,27 @@
     <Setter Property="Margin" Value="2,0,0,8"/>
   </Style>
 
+  <!-- buttons and choices after macOS: small corners, a quiet fill instead of an outline, one accent button, a ring for the keyboard -->
   <Style TargetType="Button">
     <Setter Property="Foreground" Value="{DynamicResource Text}"/>
-    <Setter Property="Background" Value="{DynamicResource Panel}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource EdgeBright}"/>
-    <Setter Property="Padding" Value="16,7"/>
+    <Setter Property="Background" Value="{DynamicResource Control}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource ControlEdge}"/>
+    <Setter Property="Padding" Value="14,5,14,6"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
           <Grid>
-            <Border x:Name="b" CornerRadius="16" BorderThickness="1" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"/>
-            <Border x:Name="hover" CornerRadius="16" Background="{DynamicResource Shine}" Opacity="0"/>
+            <Border x:Name="focus" CornerRadius="9" Margin="-3" BorderThickness="3" BorderBrush="{DynamicResource AccentLine}" Visibility="Hidden"/>
+            <Border x:Name="b" CornerRadius="6" BorderThickness="1" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"/>
+            <Border x:Name="hover" CornerRadius="6" Background="{DynamicResource Shine}" Opacity="0"/>
             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="hover" Property="Opacity" Value="0.08"/></Trigger>
             <Trigger Property="IsPressed" Value="True"><Setter TargetName="hover" Property="Opacity" Value="0.16"/></Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Text}"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="focus" Property="Visibility" Value="Visible"/></Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -69,7 +74,6 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
     <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="Padding" Value="22,9"/>
   </Style>
 
   <!-- Buy me a pizza: the same red in every studio app, a lighter red on hover; Nudge.cs pulses it now and then -->
@@ -80,13 +84,16 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border x:Name="b" CornerRadius="16" BorderThickness="1" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding Background}">
-            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-          </Border>
+          <Grid>
+            <Border x:Name="focus" CornerRadius="9" Margin="-3" BorderThickness="3" BorderBrush="{DynamicResource AccentLine}" Visibility="Hidden"/>
+            <Border x:Name="b" CornerRadius="6" BorderThickness="1" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding Background}">
+              <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+          </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#E54848"/><Setter TargetName="b" Property="BorderBrush" Value="#E54848"/></Trigger>
             <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Background" Value="#BF3030"/><Setter TargetName="b" Property="BorderBrush" Value="#BF3030"/></Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Text}"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="focus" Property="Visibility" Value="Visible"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -101,29 +108,30 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="RadioButton">
-          <Border x:Name="b" CornerRadius="12" Padding="13,6" BorderThickness="1" Background="Transparent" BorderBrush="Transparent">
+          <Border x:Name="b" CornerRadius="5" Padding="13,3,13,4" BorderThickness="1" Background="Transparent" BorderBrush="Transparent">
             <ContentPresenter HorizontalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Text}"/></Trigger>
             <Trigger Property="IsChecked" Value="True">
-              <Setter TargetName="b" Property="Background" Value="{DynamicResource AccentSoft}"/>
-              <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource AccentLine}"/>
+              <Setter TargetName="b" Property="Background" Value="{DynamicResource Picked}"/>
+              <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource ControlEdge}"/>
               <Setter Property="Foreground" Value="{DynamicResource Text}"/>
             </Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Text}"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
   </Style>
   <Style x:Key="SegBar" TargetType="Border">
-    <Setter Property="Background" Value="{DynamicResource Panel}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
+    <Setter Property="Background" Value="{DynamicResource RowHover}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource ControlEdge}"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="15"/>
-    <Setter Property="Padding" Value="3"/>
+    <Setter Property="CornerRadius" Value="7"/>
+    <Setter Property="Padding" Value="1"/>
     <Setter Property="HorizontalAlignment" Value="Left"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
 
   <Style TargetType="CheckBox">
@@ -159,13 +167,14 @@
     <Setter Property="BorderBrush" Value="{DynamicResource EdgeBright}"/>
     <Setter Property="CaretBrush" Value="{DynamicResource Text}"/>
     <Setter Property="SelectionBrush" Value="{DynamicResource Accent}"/>
-    <Setter Property="Padding" Value="8,6"/>
+    <Setter Property="Padding" Value="8,4"/>
+    <Setter Property="Height" Value="32"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="ContextMenu" Value="{DynamicResource EditMenu}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TextBox">
-          <Border x:Name="b" CornerRadius="10" BorderThickness="1" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+          <Border x:Name="b" CornerRadius="6" BorderThickness="1" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
             <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>
@@ -224,7 +233,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ListBoxItem">
-          <Border x:Name="b" CornerRadius="8" Padding="10,7" Margin="0,1" BorderThickness="1" Background="Transparent" BorderBrush="Transparent">
+          <Border x:Name="b" CornerRadius="6" Padding="10,7" Margin="0,1" BorderThickness="1" Background="Transparent" BorderBrush="Transparent">
             <ContentPresenter/>
           </Border>
           <ControlTemplate.Triggers>
@@ -243,13 +252,14 @@
     <Setter Property="BorderBrush" Value="{DynamicResource EdgeBright}"/>
     <Setter Property="CaretBrush" Value="{DynamicResource Text}"/>
     <Setter Property="SelectionBrush" Value="{DynamicResource Accent}"/>
-    <Setter Property="Padding" Value="8,6"/>
+    <Setter Property="Padding" Value="8,4"/>
+    <Setter Property="Height" Value="32"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="ContextMenu" Value="{DynamicResource EditMenu}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="PasswordBox">
-          <Border x:Name="b" CornerRadius="10" BorderThickness="1" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+          <Border x:Name="b" CornerRadius="6" BorderThickness="1" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
             <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>
@@ -298,7 +308,7 @@
             <Border x:Name="PART_Track" CornerRadius="2" Background="{DynamicResource Rail}"/>
             <Border x:Name="PART_Indicator" CornerRadius="2" Background="{DynamicResource Accent}" HorizontalAlignment="Left">
               <Border.Effect>
-                <DropShadowEffect Color="#4C8DFF" BlurRadius="10" ShadowDepth="0" Opacity="0.7"/>
+                <DropShadowEffect Color="#2E6BE6" BlurRadius="10" ShadowDepth="0" Opacity="0.7"/>
               </Border.Effect>
             </Border>
           </Grid>

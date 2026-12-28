@@ -14,6 +14,9 @@
   <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="AccentSoft" Color="#2B1F62D6"/>
   <SolidColorBrush x:Key="AccentLine" Color="#801F62D6"/>
+  <SolidColorBrush x:Key="Control" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="ControlEdge" Color="#2B000000"/>
+  <SolidColorBrush x:Key="Picked" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="Field" Color="#CCFFFFFF"/>
   <SolidColorBrush x:Key="Well" Color="#A6FFFFFF"/>
   <SolidColorBrush x:Key="Ground" Color="#F3F5F8"/>

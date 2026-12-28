@@ -96,8 +96,16 @@ public partial class MainWindow : Window
         Bind(CompressionPanel, v => job.Compression = Enum.Parse<CompressionLevel>(v));
         Bind(IntervalPanel, v => { job.IntervalHours = int.Parse(v); Rescheduled(); });
         Bind(DayPanel, v => { job.Day = (DayOfWeek)int.Parse(v); Rescheduled(); });
+        MainView.LayoutUpdated += (_, _) =>
+        {
+            var rows = MainView.RowDefinitions;
+            var room = ((FrameworkElement)MainView.Parent).ActualHeight - MainView.Margin.Top - MainView.Margin.Bottom
+                - rows[0].ActualHeight - rows[1].MinHeight - rows[2].ActualHeight - rows[4].ActualHeight - Options.Margin.Top;
+            if (room > 0 && Math.Abs(Options.MaxHeight - room) > 0.5) Options.MaxHeight = room;
+        };
         FillFormats();
         UseFormats();
+        FormatsButton.ContextMenu.Opened += (_, _) => { FormatsButton.ContextMenu.Items.Clear(); FillFormats(); UseFormats(); }; // the examples are now
         Bind(HalfPanel, v => { job.At = job.At % 720 + (v == "PM" ? 720 : 0); Rescheduled(); });
         Bind(KeepBar, v => job.SmartKeep = v == "Smart");
 
@@ -217,7 +225,7 @@ public partial class MainWindow : Window
         foreach (var j in app.Jobs)
             j.Status = j == running ? "Running…"
                 : Problem(j) is string p ? p
-                : j.LastRun is DateTime l ? $"{Times.Show(l)} · {(j.LastResult.StartsWith("Failed") ? "failed" : j.LastResult.StartsWith("Cancelled") ? "cancelled" : "ok")}"
+                : j.LastRun is DateTime l ? $"{Times.Show(l)} · {(j.LastResult.StartsWith("Failed") ? "failed" : j.LastResult.StartsWith("Cancelled") ? "cancelled" : j.LastResult.Contains("skipped") ? "files skipped" : "successful")}"
                 : "Not backed up yet";
         SortJobs();
         SortButton.Visibility = app.Jobs.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -277,7 +285,7 @@ public partial class MainWindow : Window
 
     void FillFormats()
     {
-        var example = new DateTime(DateTime.Today.Year, 12, 31, 14, 30, 0); // no doubt which is the day and which the month
+        var example = DateTime.Now;
         void Add(string part, string value, string header)
         {
             var item = new MenuItem { Header = header, Tag = (part, value) };
@@ -701,47 +709,38 @@ public partial class MainWindow : Window
     {
         var (installed, bought) = Ecosystem.Sisters();
         AppsJobButton.Visibility = installed.Any(id => id != "backuplabs") || app.Jobs.Any(j => j.Id == Ecosystem.AppsJobId) ? Visibility.Visible : Visibility.Collapsed;
-        WorksWith.Children.Clear();
-        TextBlock Line()
+        WorksWith.Inlines.Clear();
+        WorksWith.Inlines.Add("Backup Labs also works with ");
+        // the name links to the app's page; what the two do together is in the tooltip
+        void Sister(string id, string name, bool here, string does, string would, string after)
         {
-            var t = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) };
-            WorksWith.Children.Add(t);
-            return t;
+            var link = SiteLink(name, Page(id));
+            link.ToolTip = here ? does : would;
+            WorksWith.Inlines.Add(link);
+            WorksWith.Inlines.Add(after);
         }
-        // installed: the name alone; missing: the name links to its page
-        void Sister(string id, string name, bool here, string does, string would)
-        {
-            var t = Line();
-            t.Inlines.Add(here ? new Run(name) : SiteLink(name, Page(id)));
-            t.Inlines.Add(" · " + (here ? does : would));
-        }
-        Sister("shelf", "Shelf", installed.Contains("shelf"), "keeps the game saves job in step with your games", "would back up every game's saves in one job");
-        Sister("stash", "Stash", installed.Contains("stash"), "its Thunderbird and Firefox backups get versions here, on another disk or NAS", "its Thunderbird and Firefox backups would get versions here, on another disk or NAS");
-        Sister("filelabs", "File Labs", installed.Contains("filelabs") || FileLabsExe() != null, "opens your backups", "would open your backups");
+        Sister("shelf", "Shelf", installed.Contains("shelf"), "Keeps the game saves job in step with your games", "Would back up every game's saves in one job", ", ");
+        Sister("stash", "Stash", installed.Contains("stash"), "Its Thunderbird and Firefox backups get versions here, on another disk or NAS", "Its Thunderbird and Firefox backups would get versions here, on another disk or NAS", ", ");
+        Sister("filelabs", "File Labs", installed.Contains("filelabs") || FileLabsExe() != null, "Opens your backups", "Would open your backups", ", and ");
         // SpaceScan: its name opens it on the job's backup drive, when it is here
-        var space = Line();
         if (Ecosystem.Exe("spacescan") is string spaceScan)
         {
-            var link = new Hyperlink(new Run("SpaceScan")) { Style = (Style)FindResource("Quiet") };
+            var link = new Hyperlink(new Run("SpaceScan")) { Style = (Style)FindResource("Quiet"), FontWeight = FontWeights.SemiBold, ToolTip = "Shows what fills the backup drive, and names your backup folders" };
             link.Click += (_, _) => OpenInSpaceScan(spaceScan, job.Destination);
-            space.Inlines.Add(link);
-            space.Inlines.Add(" · shows what fills the backup drive, and names your backup folders");
+            WorksWith.Inlines.Add(link);
+            WorksWith.Inlines.Add(".");
         }
-        else
-        {
-            space.Inlines.Add(SiteLink("SpaceScan", Page("spacescan")));
-            space.Inlines.Add(" · would show what fills the backup drive");
-        }
+        else Sister("spacescan", "SpaceScan", false, "", "Would show what fills the backup drive", ".");
 
         var offers = Paid.Where(p => !installed.Contains(p.Id)).Take(4).ToList();
         if (bought && offers.Count > 0)
         {
-            var t = Line();
-            t.Inlines.Add("Owners of one of our apps get 30% off the others: ");
+            WorksWith.Inlines.Add(new LineBreak());
+            WorksWith.Inlines.Add("Owners of one of our apps get 30% off the others: ");
             for (int i = 0; i < offers.Count; i++)
             {
-                if (i > 0) t.Inlines.Add(" · ");
-                t.Inlines.Add(SiteLink(offers[i].Name, Page(offers[i].Id, offers[i].Id == "shelf" ? "SECOND30SHELF" : "SECOND30")));
+                if (i > 0) WorksWith.Inlines.Add(" · ");
+                WorksWith.Inlines.Add(SiteLink(offers[i].Name, Page(offers[i].Id, offers[i].Id == "shelf" ? "SECOND30SHELF" : "SECOND30")));
             }
         }
     }
@@ -757,7 +756,7 @@ public partial class MainWindow : Window
 
     Hyperlink SiteLink(string text, string url)
     {
-        var link = new Hyperlink(new Run(text)) { Style = (Style)FindResource("Quiet") };
+        var link = new Hyperlink(new Run(text)) { Style = (Style)FindResource("Quiet"), FontWeight = FontWeights.SemiBold };
         link.Click += (_, _) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         return link;
     }

@@ -2,6 +2,14 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.14.2 | 2026-12-28 | New buttons and a tidier window
+- **The buttons are less round and quieter**, so the main one stands out. The choices, fields and lists match them, in light and dark.
+- **The window is laid out more simply**: the buttons for adding folders and files are in one row above the list, and the sidebar is shorter.
+- A job now says "successful" instead of "ok", or "files skipped" when some files could not be copied.
+- The date and time formats in the menu are shown with the current date and time.
+- Fixed: in a small window, an encrypted weekly job pushed Back up now and the buttons beside it out of view. The settings now scroll instead.
+- Fixed: the password fields grew taller with the message beside them.
+
 ## 1.14.1 | 2026-12-27 | Light or dark, as you choose
 - **Choose Light or Dark in Backup Labs itself**, or leave it to match Windows. It is in the menu under Start with Windows, now called Theme and date format.
 - The choices that follow Windows say so more clearly: Date: matches Windows, Time: matches Windows.

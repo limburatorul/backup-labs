@@ -19,7 +19,7 @@
       </DockPanel>
       <ProgressBar x:Name="DownloadBar" DockPanel.Dock="Bottom" Visibility="Collapsed" Margin="0,14,0,0" AutomationProperties.Name="Download progress"/>
 
-      <Border Background="{DynamicResource Well}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="12" Padding="4">
+      <Border Background="{DynamicResource Well}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="10" Padding="4">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel x:Name="Notes" TextElement.FontSize="13.5" Margin="12,10"/>
         </ScrollViewer>
