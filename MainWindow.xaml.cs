@@ -38,7 +38,7 @@ public partial class MainWindow : Window
         set { field = value; busyMark?.Dispose(); busyMark = value == null ? null : Program.BusyMark(); }
     }
     Mutex? busyMark;
-    bool updating;                  // the installer runs, and waits for its turn: no backup starts now
+    bool updating;                  // the installer runs, and waits for its turn: no scheduled backup starts now
     string? note;                   // outcome of the last restore, shown until the next backup
     bool loading;                   // filling the editor: control events must not write back
     readonly List<FileSystemWatcher> watchers = new();
@@ -889,7 +889,8 @@ public partial class MainWindow : Window
 
     void Pump()
     {
-        if (cts != null || updating) return;
+        // the update waits for those asked for (by hand, by a drive plugged in): they aren't saved, a scheduled one is due again after it
+        if (cts != null || updating && !app.Jobs.Any(j => j.Requested && Due(j))) return;
         // said once, not at every check; a job set to run when its drive is plugged in expects the drive to be away
         foreach (var j in app.Jobs.Where(j => !j.ToldMissing && !j.OnDriveConnected && Overdue(j) && Drives.Missing(j)))
         {

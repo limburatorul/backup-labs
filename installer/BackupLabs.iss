@@ -80,6 +80,8 @@ Root: HKA; Subkey: "Software\Classes\BackupLabs.Backup\shell\open\command"; Valu
 [UninstallDelete]
 ; what the update task downloaded, and its log (AutoInstall.cs)
 Type: filesandordirs; Name: "{app}\updates"
+; an installation that waits for a backup's end (QueueInstall)
+Type: filesandordirs; Name: "{app}\queued"
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent runasoriginaluser
@@ -98,6 +100,8 @@ function GetWindowThreadProcessId(Wnd: HWND; var ProcessId: Cardinal): Cardinal;
 function OpenProcess(Access: Cardinal; Inherit: BOOL; ProcessId: Cardinal): THandle; external 'OpenProcess@kernel32.dll stdcall';
 function QueryFullProcessImageNameW(Process: THandle; Flags: Cardinal; Name: String; var Size: Cardinal): BOOL; external 'QueryFullProcessImageNameW@kernel32.dll stdcall';
 function CloseHandle(Handle: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
+{ Windows' own: Inno's FileCopy fails here, even on a file nothing holds }
+function CopyFileW(Source, Target: String; FailIfExists: BOOL): BOOL; external 'CopyFileW@kernel32.dll stdcall setuponly';
 
 var
   WasRunning, WasOpen, Stopped: Boolean;
@@ -151,6 +155,75 @@ const
   OldKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{3B9E6A12-8C4D-4F7B-A1E5-6D2F0B8C9E34}_is1';
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
 
+const
+  QueueTask = '"\Protagonist Labs\Backup Labs queued installation"';
+
+function Schtasks(Parameters: String): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := Exec(ExpandConstant('{sys}\schtasks.exe'), Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+end;
+
+{ Whether this queued Setup is still the one to install: task.xml names its file. }
+function StillQueued(): Boolean;
+var
+  Xml: AnsiString;
+begin
+  Result := LoadStringFromFile(ExpandConstant('{app}\queued\task.xml'), Xml) and (Pos(ExtractFileName(ExpandConstant('{srcexe}')), String(Xml)) > 0);
+end;
+
+{ The installation that waits, if there is one, is dropped: this one, or the uninstaller, takes its place. Ending its task
+  would leave Setup's second process waiting, so it goes by itself when task.xml is gone; it looks at least every 3 seconds. }
+procedure DropQueue();
+var
+  Xml: String;
+begin
+  Schtasks('/Delete /F /TN ' + QueueTask);
+  Xml := ExpandConstant('{app}\queued\task.xml');
+  if FileExists(Xml) then
+  begin
+    DeleteFile(Xml);
+    if ExpandConstant('{param:queued|0}') <> '1' then Sleep(5000);
+  end;
+end;
+
+{ A remote management tool installs while a backup runs: it can't wait for hours (a slow drive, a NAS, old backups being
+  removed), so this Setup leaves a copy of itself where only administrators can write, and a task that runs it as SYSTEM now,
+  and again every hour and after a restart until it is done. That copy waits for the backup's end (/WAIT=1). Only for
+  SYSTEM: a Setup started by a user can lie in a folder where other programs could swap the file before it is copied. }
+function QueueInstall(): Boolean;
+var
+  Dir, Target, Command: String;
+  Copied: Boolean;
+  I: Integer;
+begin
+  Result := False;
+  if not WizardSilent or (Pos('\config\systemprofile\', Lowercase(ExpandConstant('{userappdata}'))) = 0) then Exit;
+  DropQueue();
+  Dir := ExpandConstant('{app}\queued');
+  DelTree(Dir, True, True, True);
+  Target := Dir + '\BackupLabs-{#AppVersion}-' + GetDateTimeString('yyyymmddhhnnss', #0, #0) + '.exe';  { its own name, see StillQueued }
+  ForceDirectories(Dir);
+  Copied := CopyFileW(ExpandConstant('{srcexe}'), Target, False);
+  if not Copied then Exit;
+  Command := '';  { schtasks reads the file as ANSI: anything but plain letters goes in by its number }
+  for I := 1 to Length(Target) do
+    if (Ord(Target[I]) > 126) or (Target[I] = '&') then Command := Command + '&#' + IntToStr(Ord(Target[I])) + ';' else Command := Command + Target[I];
+  Result := SaveStringsToUTF8FileWithoutBOM(Dir + '\task.xml', [
+    '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">',
+    '<RegistrationInfo><Author>Protagonist Labs</Author><Description>Installs Backup Labs {#AppVersion} when the running backup ends, then deletes itself.</Description></RegistrationInfo>',
+    '<Triggers><BootTrigger><Delay>PT1M</Delay></BootTrigger>',
+    '<TimeTrigger><StartBoundary>2026-01-01T00:40:00</StartBoundary><Repetition><Interval>PT1H</Interval></Repetition></TimeTrigger></Triggers>',
+    '<Principals><Principal id="Author"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>',
+    '<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>',
+    '<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>',
+    '<StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>PT0S</ExecutionTimeLimit></Settings>',
+    '<Actions Context="Author"><Exec><Command>' + Command + '</Command><Arguments>/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /WAIT=1 /QUEUED=1</Arguments></Exec></Actions>',
+    '</Task>'], False)
+    and Schtasks('/Create /F /TN ' + QueueTask + ' /XML "' + Dir + '\task.xml"') and Schtasks('/Run /TN ' + QueueTask);
+end;
+
 { Updates that install by themselves (AutoInstall.cs): the task goes with the app. Without it there is nothing to delete. }
 procedure RemoveUpdateTask();
 var
@@ -165,7 +238,11 @@ end;
 { The app writes its own "Start with Windows" entry; don't leave it pointing at a deleted exe. }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
-  if CurUninstallStep = usUninstall then RemoveUpdateTask();
+  if CurUninstallStep = usUninstall then
+  begin
+    DropQueue();
+    RemoveUpdateTask();
+  end;
   if CurUninstallStep = usPostUninstall then
     RegDeleteValue(HKEY_CURRENT_USER, RunKey, 'Backup Labs');
 end;
@@ -252,20 +329,40 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Queued: Boolean;
 begin
-  { Stopping the app would cut off its backup, restore or clone. The app holds this while one runs (Program.BusyMark);
-    the app's own update (/WAIT=1) waits for its end, any other install ends here, with nothing changed. }
+  Queued := ExpandConstant('{param:queued|0}') = '1';
+  { Stopping the app would cut off its backup, restore or clone. The app holds this while one runs (Program.BusyMark), from
+    the first file to the last old backup removed; a job that waits for its drive doesn't. The app's own update and a queued
+    installation (/WAIT=1) wait for its end, any other install ends here, with nothing changed. The app lets go for a
+    moment between two jobs, so it has to stay free for a few seconds. }
   if ExpandConstant('{param:wait|0}') = '1' then
-    while CheckForMutexes('Global\limburatorul.BackupLabs.Busy') do Sleep(1000);
+    repeat
+      while CheckForMutexes('Global\limburatorul.BackupLabs.Busy') and (not Queued or StillQueued()) do Sleep(1000);
+      Sleep(3000);
+      if Queued and not StillQueued() then
+      begin
+        Result := 'Another installation, or the uninstaller, took the place of this one.';
+        Exit;
+      end;
+    until not CheckForMutexes('Global\limburatorul.BackupLabs.Busy');
   if CheckForMutexes('Global\limburatorul.BackupLabs.Busy') then
   begin
-    Result := 'Backup Labs is running a backup, a restore or a clone. Wait for it to finish, then run Setup again.';
+    if QueueInstall() then
+      Result := 'Backup Labs is running a backup, a restore or a clone. This version installs by itself when that ends.'
+    else
+      Result := 'Backup Labs is running a backup, a restore or a clone. Wait for it to finish, then run Setup again.';
     Exit;
   end;
   NoteWindows('{#AppExe}');
   Sessions := RunningSessions();
   StopApp();
   Stopped := True;
+  { only now: between the check above and the app's end a backup could start, so nothing slow goes there }
+  DropQueue();
+  DelTree(ExpandConstant('{app}\queued'), True, True, True);
+  if Queued then RestartReplace(ExpandConstant('{srcexe}'), '');  { in use now: Windows deletes it at the next restart }
   MoveData();
   Result := '';
 end;

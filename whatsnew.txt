@@ -2,6 +2,11 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.15.3 | 2026-12-28 | Updates from a management tool wait for the backup
+- When a remote management tool installs a new version during a backup, a restore or a clone, the update now waits and installs by itself when that ends, including the removal of old backups. Before, it had to be run again. The tool still gets exit code 7, as nothing is installed yet.
+- A waiting update survives a restart of the PC, and a newer one takes its place.
+- Fixed: when you installed an update from the app during a backup, other backups you had asked for, or that start when their drive is plugged in, could be lost. They now run before the update.
+
 ## 1.15.2 | 2026-12-28 | Back after an update from a management tool
 - Fixed: when a remote management tool installed a new version in the background, Backup Labs was closed and did not start again. It now comes back next to the clock for everyone who had it running.
 - If a backup, a restore or a clone is running, such an installation still changes nothing and stops with exit code 7, so it can be run again later.
