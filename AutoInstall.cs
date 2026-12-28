@@ -153,10 +153,9 @@ static class AutoInstall
             }
             if (Marked("Busy") || Marked("Open")) return 0; // started during the download: it is kept for the next run
 
-            var sessions = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Exe)).Select(p => p.SessionId).Distinct().Where(s => s != 0 && Marked("Session" + s));
             File.WriteAllText(tried, "");
             Say($"{release.Version}: installing", 0);
-            var start = new ProcessStartInfo(setup, $"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SESSIONS={string.Join(",", sessions)}") { UseShellExecute = false, WorkingDirectory = Folder };
+            var start = new ProcessStartInfo(setup, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART") { UseShellExecute = false, WorkingDirectory = Folder };
             start.Environment["TEMP"] = start.Environment["TMP"] = Folder; // Windows' own temp folder is open to every user
             using var installer = Process.Start(start)!;
             installer.WaitForExit(); // Setup ends this process too, so what follows is a Setup that stopped before that

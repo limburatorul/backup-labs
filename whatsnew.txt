@@ -2,6 +2,10 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.15.2 | 2026-12-28 | Back after an update from a management tool
+- Fixed: when a remote management tool installed a new version in the background, Backup Labs was closed and did not start again. It now comes back next to the clock for everyone who had it running.
+- If a backup, a restore or a clone is running, such an installation still changes nothing and stops with exit code 7, so it can be run again later.
+
 ## 1.15.1 | 2026-12-28 | A refusal from Windows no longer closes the app
 - Fixed: on a PC where Windows is set to refuse administrator requests without asking, choosing **Install updates automatically** closed Backup Labs. It now says that Windows didn't give permission, and stays open.
 - The same fix covers the other places that ask for permission: backing up open files, cloning a drive and Net Labs' settings.

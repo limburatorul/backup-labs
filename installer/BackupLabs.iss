@@ -101,6 +101,7 @@ function CloseHandle(Handle: THandle): BOOL; external 'CloseHandle@kernel32.dll 
 
 var
   WasRunning, WasOpen, Stopped: Boolean;
+  Sessions: String;
 
 procedure NoteWindows(Exe: String);
 var
@@ -239,6 +240,17 @@ begin
     RegWriteStringValue(HKEY_CURRENT_USER, RunKey, 'Backup Labs', '"' + ExpandConstant('{app}\{#AppExe}') + '" --tray');
 end;
 
+{ The sessions where the app runs, each marked by the app itself (Program.Main) since 1.15.0.
+  ponytail: looks up to session 4096; Windows counts them up from 1 at every start. }
+function RunningSessions(): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 1 to 4096 do
+    if CheckForMutexes('Global\limburatorul.BackupLabs.Session' + IntToStr(I)) then Result := Result + IntToStr(I) + ',';
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   { Stopping the app would cut off its backup, restore or clone. The app holds this while one runs (Program.BusyMark);
@@ -251,20 +263,20 @@ begin
     Exit;
   end;
   NoteWindows('{#AppExe}');
+  Sessions := RunningSessions();
   StopApp();
   Stopped := True;
   MoveData();
   Result := '';
 end;
 
-{ Run by the update task, Setup is SYSTEM and sees none of the users' windows: the task says in which sessions the app ran, and
-  the app itself goes back there. Here and not in [Run], so that it also comes back after an installation that failed. }
+{ Run by the update task or by a remote management tool (Action1), Setup is SYSTEM and sees none of the users' windows: the app
+  itself goes back to the sessions where it ran (run by anyone else, --return does nothing). Here and not in [Run], so that it
+  also comes back after an installation that failed. }
 procedure DeinitializeSetup();
 var
   ResultCode: Integer;
-  Sessions: String;
 begin
-  Sessions := ExpandConstant('{param:sessions|}');
   if Stopped and (Sessions <> '') then
     Exec(ExpandConstant('{app}\{#AppExe}'), '--return ' + Sessions, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
