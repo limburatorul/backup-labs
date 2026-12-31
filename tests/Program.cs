@@ -908,15 +908,15 @@ if (system != null)
     var sql = string.Concat(Enumerable.Range(0, 60000).Select(i => $"INSERT INTO orders VALUES ({i}, 'note {i % 97}');\r\n")); // over a megabyte
     using (var zip = ZipFile.Open(arc, ZipArchiveMode.Create))
     {
-        void Put(string name, CompressionLevel level)
+        void Put(string name, int level)
         {
             using var to = Engine.Zstd(zip.CreateEntry(name, CompressionLevel.NoCompression).Open(), level);
             to.Write(System.Text.Encoding.UTF8.GetBytes(sql));
         }
-        Put("C/db/shop.sql.zst", CompressionLevel.Optimal);
-        Put("C/db/small.sql.zst", CompressionLevel.SmallestSize);
+        Put("C/db/shop.sql.zst", 9);
+        Put("C/db/small.sql.zst", 15);
         zip.CreateEntryFromFile(Path.Combine(Databases.FolderFor(Databases.MySql, "db.local:3307"), Databases.Marker), "C/db/" + Databases.Marker);
-        Put("C/mine/notes.sql.zst", CompressionLevel.Fastest); // a file of the user's own with that ending: no note beside it
+        Put("C/mine/notes.sql.zst", 3); // a file of the user's own with that ending: no note beside it
     }
     var into = Path.Combine(root, "from-zst");
     var unpacked = Engine.Restore(arc, into, null, log.Add, null, default);
@@ -936,7 +936,7 @@ if (system != null)
     using (var zip = ZipFile.Open(cut, ZipArchiveMode.Create))
     {
         var whole = new MemoryStream();
-        using (var packer = Engine.Zstd(whole, CompressionLevel.Optimal)) packer.Write(System.Text.Encoding.UTF8.GetBytes(sql));
+        using (var packer = Engine.Zstd(whole, 9)) packer.Write(System.Text.Encoding.UTF8.GetBytes(sql));
         using (var to = zip.CreateEntry("C/db/shop.sql.zst", CompressionLevel.NoCompression).Open()) to.Write(whole.ToArray(), 0, whole.ToArray().Length / 2);
         zip.CreateEntryFromFile(Path.Combine(Databases.FolderFor(Databases.MySql, "db.local:3307"), Databases.Marker), "C/db/" + Databases.Marker);
     }
@@ -947,6 +947,9 @@ if (system != null)
     try { Engine.RestoreFile(new FileVersion(cut, @"C\db\shop.sql", DateTime.Now, 0), Path.Combine(root, "one-cut"), null); }
     catch (Exception x) when (x is IOException or InvalidDataException) { damaged = true; } // what the window catches
     Check(damaged && !File.Exists(Path.Combine(root, "one-cut", "C", "db", "shop.sql")), "a damaged dump restored alone is refused as a damaged file is");
+    Check(new Job { Compression = CompressionLevel.NoCompression }.Dumps == 0 && new Job().Dumps == 9 && new Job { Compression = CompressionLevel.SmallestSize }.Dumps == 12
+          && new Job { Compression = CompressionLevel.NoCompression, DumpLevel = 15 }.Options().Dumps == 15,
+          "a job that never chose how hard its dumps are compressed gets what its compression meant; one that chose gets its choice");
     var notDump = false;
     try { Engine.RestoreFile(new FileVersion(arc, @"C\mine\notes.sql", DateTime.Now, 0), Path.Combine(root, "one-cut"), null); }
     catch (FileNotFoundException) { notDump = true; }

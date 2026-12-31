@@ -25,6 +25,7 @@ public sealed class Job
     public string DestVolume { get; set; } = "";      // volume id, to find a USB drive again after its letter changes
     public string Format { get; set; } = "Folders";   // Folders | Zip | Encrypted
     public CompressionLevel Compression { get; set; } = CompressionLevel.Optimal;
+    public int? DumpLevel { get; set; }               // zstd's level for database dumps in an archive, 0 none; null: as Compression says (see Dumps)
     public string Password { get; set; } = "";        // DPAPI-protected, this user on this PC
     public List<string> Exclude { get; set; } = new();
     public int IntervalHours { get; set; } = 24;      // 0 = manual only
@@ -65,9 +66,14 @@ public sealed class Job
         (LastAttempt ?? LastRun)?.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ"),
         LastRun == null && LastResult == "" ? null : LastResult.StartsWith("Failed") ? "failed" : LastResult.StartsWith("Cancelled") ? "cancelled" : "ok");
 
+    /// How hard a database's dump is compressed in an archive. A job that never chose gets what its Compression meant
+    /// before there was a choice: Smallest is 12, which takes the time the old Smallest took.
+    [JsonIgnore] public int Dumps => DumpLevel ?? Compression switch { CompressionLevel.NoCompression => 0, CompressionLevel.Fastest => 3, CompressionLevel.SmallestSize => 12, _ => 9 };
+
     public RunOptions Options() => new(Sources, Destination)
     {
         Zip = Format == "Folders" ? null : Compression,
+        Dumps = Dumps,
         Password = Format == "Encrypted" ? PlainPassword() ?? throw new InvalidOperationException("Set a password for this encrypted job.") : null,
         Exclude = Exclude,
         SmartKeep = SmartKeep,

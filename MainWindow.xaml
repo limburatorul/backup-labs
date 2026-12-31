@@ -166,6 +166,7 @@
               <RowDefinition Height="Auto"/>
               <RowDefinition Height="Auto"/>
               <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <TextBlock Text="FORMAT" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" Margin="2,0,18,0"/>
@@ -190,9 +191,22 @@
               </StackPanel>
             </Border>
 
-            <TextBlock x:Name="PasswordLabel" Grid.Row="2" Text="PASSWORD" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" Margin="2,10,18,0"/>
+            <TextBlock x:Name="DumpsLabel" Grid.Row="2" Text="DATABASES" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" Margin="2,10,18,0"/>
+            <Border x:Name="DumpsBar" Grid.Row="2" Grid.Column="1" Style="{StaticResource SegBar}" Margin="0,10,0,0"
+                    ToolTip="How hard a database's dump is compressed in the archive. The number is zstd's level: a higher one makes a smaller backup and takes longer.">
+              <WrapPanel x:Name="DumpsPanel">
+                <RadioButton Style="{StaticResource Seg}" GroupName="Dumps" Tag="0" Content="None"/>
+                <RadioButton Style="{StaticResource Seg}" GroupName="Dumps" Tag="3" Content="Fastest (3)"/>
+                <RadioButton Style="{StaticResource Seg}" GroupName="Dumps" Tag="6" Content="Fast (6)"/>
+                <RadioButton Style="{StaticResource Seg}" GroupName="Dumps" Tag="9" Content="Balanced (9)"/>
+                <RadioButton Style="{StaticResource Seg}" GroupName="Dumps" Tag="12" Content="Small (12)"/>
+                <RadioButton Style="{StaticResource Seg}" GroupName="Dumps" Tag="15" Content="Smallest (15)"/>
+              </WrapPanel>
+            </Border>
+
+            <TextBlock x:Name="PasswordLabel" Grid.Row="3" Text="PASSWORD" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" Margin="2,10,18,0"/>
             <!-- a long message goes under the fields -->
-            <WrapPanel x:Name="PasswordRow" Grid.Row="2" Grid.Column="1" Margin="0,10,0,0">
+            <WrapPanel x:Name="PasswordRow" Grid.Row="3" Grid.Column="1" Margin="0,10,0,0">
               <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
                 <PasswordBox x:Name="PasswordBox" Width="160" AutomationProperties.Name="New password"/>
                 <PasswordBox x:Name="PasswordAgain" Width="160" Margin="8,0,0,0" AutomationProperties.Name="Repeat the password"/>
@@ -201,13 +215,13 @@
               <TextBlock x:Name="PasswordState" Foreground="{DynamicResource Dim}" FontSize="12.5" Margin="0,6" VerticalAlignment="Center" TextWrapping="Wrap"/>
             </WrapPanel>
 
-            <TextBlock Grid.Row="3" Text="EXCLUDE" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" Margin="2,10,18,0"/>
-            <TextBox x:Name="ExcludeBox" Grid.Row="3" Grid.Column="1" Margin="0,10,0,0" AutomationProperties.Name="Exclude"
+            <TextBlock Grid.Row="4" Text="EXCLUDE" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" Margin="2,10,18,0"/>
+            <TextBox x:Name="ExcludeBox" Grid.Row="4" Grid.Column="1" Margin="0,10,0,0" AutomationProperties.Name="Exclude"
                      ToolTip="Separate with ; or ,  —  names like node_modules or *.tmp match anywhere; paths like C:\Users\me\AppData match that folder."
                      LostFocus="ExcludeBox_LostFocus"/>
 
-            <TextBlock Grid.Row="4" Text="SCHEDULE" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" Margin="2,10,18,0"/>
-            <StackPanel Grid.Row="4" Grid.Column="1" Margin="0,10,0,0">
+            <TextBlock Grid.Row="5" Text="SCHEDULE" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" Margin="2,10,18,0"/>
+            <StackPanel Grid.Row="5" Grid.Column="1" Margin="0,10,0,0">
               <Border Style="{StaticResource SegBar}">
                 <StackPanel x:Name="IntervalPanel" Orientation="Horizontal">
                   <RadioButton Style="{StaticResource Seg}" GroupName="Interval" Tag="0" Content="Manual"/>
@@ -246,8 +260,8 @@
               </WrapPanel>
             </StackPanel>
 
-            <TextBlock Grid.Row="5" Text="ALSO" Style="{StaticResource Eyebrow}" VerticalAlignment="Top" Margin="2,14,18,0"/>
-            <WrapPanel Grid.Row="5" Grid.Column="1" Margin="0,12,0,0">
+            <TextBlock Grid.Row="6" Text="ALSO" Style="{StaticResource Eyebrow}" VerticalAlignment="Top" Margin="2,14,18,0"/>
+            <WrapPanel Grid.Row="6" Grid.Column="1" Margin="0,12,0,0">
               <CheckBox x:Name="RealTimeBox" Content="When files change" Margin="0,0,22,6" Click="Triggers_Click"
                         ToolTip="Backs up a minute after the last change in these folders."/>
               <CheckBox x:Name="DriveBox" Content="When the backup drive is plugged in" Margin="0,0,22,6" Click="Triggers_Click"
@@ -256,8 +270,8 @@
                         ToolTip="Reads from a shadow copy, so files other programs hold open (Outlook .pst, databases) are copied too. Windows asks for administrator permission at every backup."/>
             </WrapPanel>
 
-            <TextBlock Grid.Row="6" Text="KEEP" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" Margin="2,10,18,0"/>
-            <DockPanel Grid.Row="6" Grid.Column="1" Margin="0,10,0,0">
+            <TextBlock Grid.Row="7" Text="KEEP" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" Margin="2,10,18,0"/>
+            <DockPanel Grid.Row="7" Grid.Column="1" Margin="0,10,0,0">
               <Border Style="{StaticResource SegBar}">
                 <StackPanel x:Name="KeepBar" Orientation="Horizontal">
                   <RadioButton Style="{StaticResource Seg}" GroupName="Keep" Tag="Smart" Content="Smart"

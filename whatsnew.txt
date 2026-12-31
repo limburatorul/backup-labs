@@ -2,15 +2,18 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
-## 1.18.0 | 2026-12-31 | Smaller database backups in archives
-In a Zip or an Encrypted job, the dump of a MySQL, MariaDB or PostgreSQL database is now compressed with zstd on several processor threads. Files are compressed as before.
+## 1.18.0 | 2026-12-31 | Smaller database backups, in five levels
+In a Zip or an Encrypted job, the dump of a MySQL, MariaDB or PostgreSQL database is now compressed with zstd on several processor threads, and the job chooses how hard. Files are compressed as before.
 **Databases**
-- **Smaller at every setting.** A test PostgreSQL database with a 7.57 GB dump, read over the network at Balanced, made a 2.07 GB archive in 90 seconds. The old compression made 2.37 GB of the same dump in 105 seconds.
-- Fast came out about a third smaller than before at the same speed. Smallest came out about 15% smaller in the same time.
+- **Five levels, or None.** A job that backs up a database shows Fastest (3), Fast (6), Balanced (9), Small (12) and Smallest (15). The number is zstd's level.
+- A job with only databases shows this row as Compression. A job that has files too keeps the files' row and shows this one as Databases.
+- **What each level gave** on a test PostgreSQL database with a 2.26 GB dump, read over the network on a 12-core PC: level 3 made 708.9 MB in 22 seconds, 6 made 658.1 MB in 25, 9 made 634.1 MB in 23, 12 made 617.7 MB in 38, and 15 made 605.5 MB in 89. Up to level 9 the server was the slow part.
+- Against the old compression, a 7.57 GB dump at Balanced came to 2.07 GB in 90 seconds. Before, it was 2.37 GB in 105.
+- A job set up before this version starts at the level that matches its setting: Fast at 3, Balanced at 9, Smallest at 12, None at None.
 - In the archive the dump is `name.sql.zst`. A restore writes it back as `name.sql` and offers to put it on its server, as before. The search for a file's versions lists it as `name.sql` too.
 - To unpack the dump by hand, the archive needs a tool that reads `.zst`. 7-Zip 26 did it here.
-- With compression set to None the dump stays a plain `.sql`.
-- Up to eight threads are used. On a PC with two cores, Balanced compresses a dump at about three quarters of its old speed.
+- At None the dump stays a plain `.sql`.
+- Up to eight threads are used. On a PC with two cores, level 9 compresses a dump at about three quarters of the old Balanced speed.
 - Unchanged: files, jobs in the Folders format, jobs that back up open files, SQL Server's `.bak`. Archives made by earlier versions are restored as before.
 
 ## 1.17.0 | 2026-12-31 | A history of every job's runs

@@ -15,6 +15,7 @@ namespace Backup;
 public sealed record RunOptions(IReadOnlyList<string> Sources, string Destination)
 {
     public CompressionLevel? Zip { get; init; }                      // null: incremental folders
+    public int Dumps { get; init; }                                  // with Zip: zstd's level for database dumps, 0 leaves them as they are
     public string? Password { get; init; }                           // with Zip: an encrypted archive
     public IReadOnlyList<string> Exclude { get; init; } = Array.Empty<string>();
     public bool SmartKeep { get; init; }                             // else: the last Keep backups
@@ -121,7 +122,7 @@ public static class Engine
                         if (Databases.Link(o.Databases, src) is { } link && Databases.Streamed(link, true))
                         {
                             // of the folder only its note: a dump lying there is a job of folders' own, and an older one
-                            Dump(link, rel.Replace('\\', '/'), archive, o.Zip!.Value, st, progress, ct);
+                            Dump(link, rel.Replace('\\', '/'), archive, o.Dumps, st, progress, ct);
                             CopyFile(new FileInfo(Path.Combine(read[src], Databases.Marker)), Path.Combine(src, Databases.Marker),
                                 rel.Replace('\\', '/') + "/" + Databases.Marker, null, archive, o.Zip!.Value, st, log, progress);
                         }
@@ -207,7 +208,7 @@ public static class Engine
     // How large a dump will be isn't known before it ends, so the bar stays where it is and the line counts what has come.
     // A dump is compressed with zstd on several threads, where a file gets the zip's own Deflate on one: a tenth smaller and
     // no slower than its server sends it (measured on dumps of 1 to 10 GB). The archive keeps it as it is, name.sql.zst.
-    static void Dump(DbLink link, string prefix, ZipArchive zip, CompressionLevel level, Stats st, Action<double, string>? progress, CancellationToken ct)
+    static void Dump(DbLink link, string prefix, ZipArchive zip, int level, Stats st, Action<double, string>? progress, CancellationToken ct)
     {
         var at = st.Total == 0 ? 0 : Math.Min(0.99, (double)st.Done / st.Total);
         for (int i = 0; i < link.Names.Count; i++)
@@ -216,7 +217,7 @@ public static class Engine
             progress?.Invoke(at, what);
             long size = 0;
             var name = prefix + "/" + Databases.FileFor(link.Kind, link.Names[i]);
-            using (var entry = level == CompressionLevel.NoCompression ? zip.CreateEntry(name, level).Open()
+            using (var entry = level == 0 ? zip.CreateEntry(name, CompressionLevel.NoCompression).Open()
                        : Zstd(zip.CreateEntry(name + ".zst", CompressionLevel.NoCompression).Open(), level))
                 Databases.DumpTo(link, link.Names[i], entry, total =>
                 {
@@ -231,9 +232,9 @@ public static class Engine
     }
 
     /// What compresses a dump on its way into `to`, which it closes with itself.
-    internal static Stream Zstd(Stream to, CompressionLevel level)
+    internal static Stream Zstd(Stream to, int level)
     {
-        var z = new CompressionStream(to, level switch { CompressionLevel.Fastest => 3, CompressionLevel.SmallestSize => 12, _ => 9 }, leaveOpen: false);
+        var z = new CompressionStream(to, level, leaveOpen: false);
         // ponytail: eight threads at most: level 9 then takes about 170 MB a second, more than a server sends. More threads, more memory.
         z.SetParameter(ZstdSharp.Unsafe.ZSTD_cParameter.ZSTD_c_nbWorkers, Math.Min(Environment.ProcessorCount, 8));
         return z;

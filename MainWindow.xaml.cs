@@ -95,7 +95,9 @@ public partial class MainWindow : Window
         ShowUpdateChoice();
         if (Ecosystem.Packaged) AutoUpdateBox.Visibility = AutoInstallBox.Visibility = Visibility.Collapsed; // the Microsoft Store updates that copy
         Bind(FormatBar, v => { job.Format = v; });
-        Bind(CompressionPanel, v => job.Compression = Enum.Parse<CompressionLevel>(v));
+        // the dumps keep the level they had: the two rows are chosen apart from here on
+        Bind(CompressionPanel, v => { job.DumpLevel ??= job.Dumps; job.Compression = Enum.Parse<CompressionLevel>(v); });
+        Bind(DumpsPanel, v => job.DumpLevel = int.Parse(v));
         Bind(IntervalPanel, v => { job.IntervalHours = int.Parse(v); Rescheduled(); });
         Bind(DayPanel, v => { job.Day = (DayOfWeek)int.Parse(v); Rescheduled(); });
         MainView.LayoutUpdated += (_, _) =>
@@ -159,6 +161,7 @@ public partial class MainWindow : Window
         DestBox.Text = job.Destination;
         Select(FormatBar, job.Format);
         Select(CompressionPanel, job.Compression.ToString());
+        Select(DumpsPanel, job.Dumps.ToString());
         Select(IntervalPanel, job.IntervalHours.ToString());
         Select(DayPanel, ((int)job.Day).ToString());
         ShowTime();
@@ -186,7 +189,14 @@ public partial class MainWindow : Window
     {
         EmptyHint.Visibility = job.Sources.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         var zip = job.Format != "Folders";
-        CompressionLabel.Visibility = CompressionBar.Visibility = zip ? Visibility.Visible : Visibility.Collapsed;
+        // A dump that goes straight into the archive (Engine.Dump) has its own levels; the files' row shows only where the job
+        // has files too, and then the dumps' row is told apart by its name.
+        bool Dumped(string source) => !job.OpenFiles && Databases.Link(app.Databases, source) is { } l && Databases.Streamed(l, true);
+        var dumps = zip && job.Sources.Any(Dumped);
+        var files = zip && (!dumps || !job.Sources.All(Dumped));
+        CompressionLabel.Visibility = CompressionBar.Visibility = files ? Visibility.Visible : Visibility.Collapsed;
+        DumpsLabel.Visibility = DumpsBar.Visibility = dumps ? Visibility.Visible : Visibility.Collapsed;
+        DumpsLabel.Text = files ? "DATABASES" : "COMPRESSION";
         PasswordLabel.Visibility = PasswordRow.Visibility = job.Format == "Encrypted" ? Visibility.Visible : Visibility.Collapsed;
         PasswordState.Text = job.Password == "" ? "Not set yet." : "Saved.";
         PasswordState.SetResourceReference(TextBlock.ForegroundProperty, job.Password == "" ? "Warn" : "Dim");
