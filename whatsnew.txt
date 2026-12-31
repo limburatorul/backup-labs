@@ -2,7 +2,7 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
-## 1.18.0 | 2026-12-31 | Smaller database backups, in five levels
+## 1.18.0 | 2026-12-31 | Smaller database backups, and a backup opened from History
 In a Zip or an Encrypted job, the dump of a MySQL, MariaDB or PostgreSQL database is now compressed with zstd on several processor threads, and the job chooses how hard. Files are compressed as before.
 **Databases**
 - **Five levels, or None.** A job that backs up a database shows Fastest (3), Fast (6), Balanced (9), Small (12) and Smallest (15). The number is zstd's level.
@@ -15,6 +15,20 @@ In a Zip or an Encrypted job, the dump of a MySQL, MariaDB or PostgreSQL databas
 - At None the dump stays a plain `.sql`.
 - Up to eight threads are used. On a PC with two cores, level 9 compresses a dump at about three quarters of the old Balanced speed.
 - Unchanged: files, jobs in the Folders format, jobs that back up open files, SQL Server's `.bak`. Archives made by earlier versions are restored as before.
+**Opening a backup from History**
+- Choose a run in History and press **Open backup**. The Restore panel then shows the backup that run made, alone.
+- Its **Files and folders** tab lists what the backup holds, one folder at a time. Double-click a folder or press Enter to go in; Up or Backspace goes back.
+- A file or a whole folder is restored from there, to where it was or into another folder. The search by name works inside that backup too.
+- A `.bkl` opened with a double-click has the same tab.
+- A run whose backup was removed since, or whose drive is away, says so and can't be opened.
+**Wording**
+- While old backups are removed, the status reads "Backup complete, performing maintenance", and the clock in the tray stops turning: the backup itself is done by then.
+- History's columns are now Duration and Size on drive. The Restore button lost its three dots.
+**The window**
+- The title bar has the window's own colour, in the main window and in every dialog, with its own minimize, maximize and close buttons.
+- The sidebar's shade thins out toward the job's side, where it used to end at a line.
+- The window lets 5% more of what is behind it through.
+- Two things went with the old title bar: Alt+Space no longer opens the window's menu, and pointing at Maximize doesn't show Windows 11's snap layouts. Win+Z still does.
 
 ## 1.17.0 | 2026-12-31 | A history of every job's runs
 Each job now keeps a history of its runs: when each one started, how long it took, how much the files held and how much room the backup takes on the drive.

@@ -20,8 +20,8 @@
   <SolidColorBrush x:Key="Field" Color="#40000000"/>
   <SolidColorBrush x:Key="Well" Color="#59000000"/>
   <SolidColorBrush x:Key="Ground" Color="#0A0D13"/>
-  <SolidColorBrush x:Key="Floor" Color="#990A0D13"/>
-  <SolidColorBrush x:Key="DialogFloor" Color="#B30A0D13"/>
+  <SolidColorBrush x:Key="Floor" Color="#8C0A0D13"/>
+  <SolidColorBrush x:Key="DialogFloor" Color="#A60A0D13"/>
   <SolidColorBrush x:Key="Side" Color="#26000000"/>
   <SolidColorBrush x:Key="Card" Color="#141922"/>
   <SolidColorBrush x:Key="Menu" Color="#1B2029"/>
@@ -179,6 +179,52 @@
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- minimize, maximize and close in the title bar a window draws itself (MainWindow.Chrome): Windows 11's sizes and glyphs -->
+  <Style x:Key="Caption" TargetType="Button">
+    <Setter Property="Width" Value="46"/>
+    <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+    <Setter Property="FontSize" Value="10"/>
+    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+    <Setter Property="Background" Value="{DynamicResource Shine}"/>
+    <Setter Property="IsTabStop" Value="False"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Grid Background="Transparent">
+            <Border x:Name="hover" Background="{TemplateBinding Background}" Opacity="0"/>
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="hover" Property="Opacity" Value="0.08"/></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="hover" Property="Opacity" Value="0.16"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <!-- close turns Windows' red under the pointer -->
+  <Style x:Key="CaptionClose" TargetType="Button" BasedOn="{StaticResource Caption}">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Grid Background="Transparent">
+            <Border x:Name="hover" Background="#C42B1C" Opacity="0"/>
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="hover" Property="Opacity" Value="1"/>
+              <Setter Property="Foreground" Value="White"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="hover" Property="Opacity" Value="0.8"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>

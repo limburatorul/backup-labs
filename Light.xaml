@@ -20,8 +20,8 @@
   <SolidColorBrush x:Key="Field" Color="#CCFFFFFF"/>
   <SolidColorBrush x:Key="Well" Color="#A6FFFFFF"/>
   <SolidColorBrush x:Key="Ground" Color="#F3F5F8"/>
-  <SolidColorBrush x:Key="Floor" Color="#B3F3F5F8"/>
-  <SolidColorBrush x:Key="DialogFloor" Color="#CCF3F5F8"/>
+  <SolidColorBrush x:Key="Floor" Color="#A6F3F5F8"/>
+  <SolidColorBrush x:Key="DialogFloor" Color="#BFF3F5F8"/>
   <SolidColorBrush x:Key="Side" Color="#0A000000"/>
   <SolidColorBrush x:Key="Card" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="Menu" Color="#F7F8FA"/>

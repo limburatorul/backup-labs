@@ -18,7 +18,7 @@ Screenshots, a comparison with other backup tools and the full guide: **[protago
   Explorer, so your files stay reachable without Backup Labs. Encrypted archives open only in Backup Labs,
   and only with the password. Backups made before 1.3.0 as `.zip` are still listed, restored and pruned.
 - **Double-click a `.bkl`** and it opens in Backup Labs, on the Restore panel for that file, wherever it
-  is: restore it whole into a folder, or find one file in it. An encrypted one asks for its password. A
+  is: restore it whole into a folder, or look through its folders, or find one file in it. An encrypted one asks for its password. A
   backup in one of your jobs' destinations can also go back to its original places.
 - **Several jobs**, each with its own folders, destination, format, schedule and retention, listed by newest
   backup, next backup, name or the order they were added.
@@ -51,7 +51,8 @@ Screenshots, a comparison with other backup tools and the full guide: **[protago
   back any of its versions.
 - **History:** every run of a job, with when it started, how long it took, how much the files held, how much room the
   backup takes on the drive (the archive, or in a Folders job the new and changed files) and how it ended. The last
-  300 runs of each job are kept.
+  300 runs of each job are kept. **Open backup** on a run shows the backup it made, folder by folder or by a file's
+  name, and restores a file, a folder or all of it from there.
 - **Clone a drive:** an SD card, a USB stick, a hard disk or SSD, sector by sector, to a raw `.img` (Etcher,
   Win32 Disk Imager and `dd` read it) or straight onto another disk, and an image back onto a disk. Every
   sector, or only the space NTFS uses. The disk Windows runs from can be copied (through a shadow copy),

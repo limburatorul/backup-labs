@@ -114,8 +114,8 @@ Check(Read(r2, @"sub\b.txt") == "two" && Read(r3, @"sub\b.txt") == "two", "pruni
     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd", $"/c mklink /J \"{Path.Combine(first.Snapshot, "link")}\" \"{outside}\"") { CreateNoWindow = true })!.WaitForExit();
     var heard = new List<(double F, string T)>();
     using var stop = new CancellationTokenSource();
-    var second = Again(1, (f, t) => { heard.Add((f, t)); if (t.Contains("removing")) stop.Cancel(); }, stop.Token);
-    Check(heard.Any(h => h.F == 1 && h.T.StartsWith("Backup made, removing an old one")) && heard.All(h => h.F < 1 || !h.T.Contains(".txt")), "100% is only for what comes after the files, and says what it is");
+    var second = Again(1, (f, t) => { heard.Add((f, t)); if (t.StartsWith(Engine.Made)) stop.Cancel(); }, stop.Token);
+    Check(heard.Any(h => h.F == 1 && h.T.StartsWith("Backup complete, performing maintenance")) && heard.All(h => h.F < 1 || !h.T.Contains(".txt")), "100% is only for what comes after the files, and says what it is");
     Check(Engine.Snapshots(kept).SequenceEqual(new[] { second.Snapshot }) && Directory.Exists(first.Snapshot + ".partial"), "cancelled while an old backup is removed: the new one is whole, the old one isn't listed");
     var third = Again(5, null);
     Check(!Directory.Exists(first.Snapshot + ".partial") && third.Linked == 300 && Engine.Snapshots(kept).Count == 2, "the next backup clears what was left of it");
@@ -292,6 +292,37 @@ try { Engine.Run(new RunOptions(new[] { src }, Path.Combine(src, "bk")), log.Add
 catch (InvalidOperationException) { Check(true, "destination inside a source is refused"); }
 
 Check(Engine.RelPath(@"D:\") == "D" && Engine.RelPath(@"\\nas\share\x") == @"UNC\nas\share\x", "path mapping");
+
+// ---- one backup looked through folder by folder, one folder of it restored, the backup a run made ----
+{
+    var bsrc = Path.Combine(root, "browse");
+    foreach (var (folder, file) in new[] { ("", "top.txt"), ("docs", "a.txt"), (@"docs\old", "b.txt"), ("docs2", "c.txt"), ("pics", "p.txt") })
+    {
+        Directory.CreateDirectory(Path.Combine(bsrc, folder));
+        File.WriteAllText(Path.Combine(bsrc, folder, file), "x");
+    }
+    var brel = Engine.RelPath(bsrc);
+    foreach (var (zip, kind) in new[] { ((CompressionLevel?)null, "a backup of folders"), (CompressionLevel.Fastest, "an archive") })
+    {
+        var run = Backup(new RunOptions(new[] { bsrc }, Path.Combine(root, "browse-dst-" + kind.Length)) { Zip = zip });
+        var top = Engine.List(run.Snapshot, "", null);
+        var here = Engine.List(run.Snapshot, brel, null);
+        Check(top.Count == 1 && top[0].Dir && top[0].V.Rel == brel.Split('\\')[0]
+              && here.Select(x => (x.V.Name, x.Dir)).SequenceEqual(new[] { ("docs", true), ("docs2", true), ("pics", true), ("top.txt", false) })
+              && here[3].V.Size == 1 && here[0].V.Rel == brel + @"\docs",
+              $"{kind} is listed one folder at a time, folders first");
+        var one = Path.Combine(root, "one-folder-" + kind.Length);
+        var part = Engine.Restore(run.Snapshot, one, null, log.Add, null, default, brel + @"\docs");
+        Check(part.Copied == 2 && part.Failed == 0 && File.Exists(Path.Combine(one, brel, "docs", "old", "b.txt"))
+              && Directory.GetFileSystemEntries(Path.Combine(one, brel)).Length == 1,
+              $"one folder of {kind} is restored alone with what is under it, not its neighbours");
+    }
+    var began = new DateTime(2026, 12, 31, 14, 0, 5).AddMilliseconds(300);
+    var made = new[] { @"D:\b\2026-12-31_135900", @"D:\b\2026-12-31_140005.bkl", @"D:\b\2026-12-31_140200.bkl" };
+    Check(Engine.BackupOf(made, began, 60) == made[1] && Engine.BackupOf(made, began.AddSeconds(100), 30) == made[2]
+          && Engine.BackupOf(made, began.AddSeconds(-30), 20) == null && Engine.BackupOf(made, began.AddSeconds(2), 60) == null,
+          "a run's backup is the one named while it went: the same second counts, an earlier or a later one doesn't");
+}
 
 // ---- a single file as a source ----
 var lone = Path.Combine(root, "lone", "notes.txt");
@@ -954,6 +985,8 @@ if (system != null)
     try { Engine.RestoreFile(new FileVersion(arc, @"C\mine\notes.sql", DateTime.Now, 0), Path.Combine(root, "one-cut"), null); }
     catch (FileNotFoundException) { notDump = true; }
     Check(notDump, "a .sql.zst of the user's own isn't handed out under a .sql name");
+    Check(Engine.List(arc, @"C\db", null).Any(x => x.V.Name == "shop.sql") && Engine.List(arc, @"C\mine", null).Single().V.Name == "notes.sql.zst",
+          "a folder's list names a dump as the .sql it is restored to, and a .sql.zst of the user's own as it is");
 }
 
 // ---- a database dumped straight into an archive: on a PC with PostgreSQL installed, against a server made for the test ----

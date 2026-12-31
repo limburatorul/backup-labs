@@ -992,6 +992,8 @@ public partial class MainWindow : Window
         IProgress<(double f, string t)> p = new Progress<(double f, string t)>(x =>
         {
             ProgressLine.Value = x.f;
+            // the backup is made, old ones are going: the clock stops, as nothing is being backed up now
+            if (x.t.StartsWith(Engine.Made) && tray.Icon != icon) { spin.Stop(); tray.Icon = icon; }
             Status.Text = (app.Jobs.Count > 1 ? running!.Name + "  ·  " : "") + (x.f < 1 ? $"{x.f:P0}  ·  {x.t}" : x.t);
             TrayText($"{j.Name}: " + (x.f < 1 ? $"{doing}, {x.f:P0}" : char.ToLower(x.t[0]) + x.t[1..])); // 1: the files are done, x.t is what is left
         });
@@ -1159,7 +1161,15 @@ public partial class MainWindow : Window
         public string Name => System.IO.Path.GetFileName(Path);
         public string Label => When(Path, d => Times.Show(d, "T"));
         public bool Encrypted { get; } = Sealed(Path); // read once: it opens the file
-        public string Detail => !Engine.IsArchive(Path) ? "folders" : (Encrypted ? "encrypted · " : "zip · ") + Size(new FileInfo(Path).Length);
+        public string Detail
+        {
+            get
+            {
+                if (!Engine.IsArchive(Path)) return "folders";
+                var f = new FileInfo(Path); // gone since it was listed (removed, or its drive unplugged): its size isn't known
+                return (Encrypted ? "encrypted" : "zip") + (f.Exists ? " · " + Size(f.Length) : "");
+            }
+        }
     }
 
     // the header, not the name; a file that can't be read right now (a drive going away) lists as plain and says why at restore
@@ -1173,12 +1183,15 @@ public partial class MainWindow : Window
     static string When(string snapshot, Func<DateTime, string> show) =>
         Engine.IsStamp(Path.GetFileNameWithoutExtension(snapshot)) ? show(Engine.Date(snapshot)) : Path.GetFileName(snapshot);
 
-    public sealed record VersionItem(FileVersion V)
+    // A file of a backup, or with Dir one of its folders (only where one backup is walked through).
+    public sealed record VersionItem(FileVersion V, bool Dir = false)
     {
-        public string Name => V.Name;
-        public string Folder => System.IO.Path.GetDirectoryName(V.OriginalPath) ?? "";
-        public string When => Times.Show(V.Modified);
-        public string Detail => $"{Size(V.Size)} · backup of {When(V.Snapshot, Times.Day)}";
+        public string Name => Dir && !V.Rel.Contains('\\') ? V.OriginalPath : V.Name; // a drive, at the top of a backup, reads C:\
+        public string Folder => Dir ? "Folder" : System.IO.Path.GetDirectoryName(V.OriginalPath) ?? "";
+        public string When => Dir ? "" : Times.Show(V.Modified);
+        public string Detail => Dir ? "" : $"{Size(V.Size)} · backup of {When(V.Snapshot, Times.Day)}";
+        // what a screen reader says for the row
+        public override string ToString() => Dir ? $"{Name}, folder" : $"{Name}, in {Folder}, changed {When}, {Detail}";
     }
 
     // A backup opened from Explorer, shown alone in the Restore panel wherever it is; null: the job's backups.
@@ -1197,14 +1210,15 @@ public partial class MainWindow : Window
     void OpenBackup(string file)
     {
         opened = file;
-        opener = app.Jobs.FirstOrDefault(j => Path.IsPathFullyQualified(j.Destination)
+        opener = app.Jobs.OrderBy(j => j != job).FirstOrDefault(j => Path.IsPathFullyQualified(j.Destination) // the job shown first: two may share a destination
             && Engine.Snapshots(j.Destination).Any(s => string.Equals(Path.GetFullPath(s), file, StringComparison.OrdinalIgnoreCase)));
         if (opener != null && opener != job) { job = opener; JobList.SelectedItem = opener; ShowJob(); }
         var list = new List<Snapshot>();
         string? problem = null;
         try
         {
-            if (!Engine.Encrypted(file)) Engine.Probe(file, null); // an encrypted one is checked with its password, at restore
+            // an encrypted one is checked with its password, at restore; one in folders (opened from History) has no archive to read
+            if (Engine.IsArchive(file) && !Engine.Encrypted(file)) Engine.Probe(file, null);
             list.Add(new Snapshot(file));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { problem = ex.Message; }
@@ -1222,6 +1236,10 @@ public partial class MainWindow : Window
         RestoreSub.Text = sub;
         RestoreStatus.Text = "";
         VersionList.ItemsSource = null;
+        at = ""; searched = false; // another backup's folder means nothing in this one
+        fromHistory = false;
+        BrowseRow.Visibility = Visibility.Collapsed;
+        FileTab.Content = opened == null ? "Find a file" : "Files and folders";
         SearchHint.Text = opened == null ? "Every version of a file across all backups of this job." : "Every file in this backup whose name contains this.";
         SearchHint.Visibility = Visibility.Visible;
         OpenPassword.Clear();
@@ -1260,6 +1278,7 @@ public partial class MainWindow : Window
         WholeView.Visibility = file ? Visibility.Collapsed : Visibility.Visible;
         FileView.Visibility = file ? Visibility.Visible : Visibility.Collapsed;
         if (file) SearchBox.Focus();
+        if (file && opened != null && VersionList.ItemsSource == null) _ = Browse("");
         RestoreSelection_Changed(sender, e);
     }
 
@@ -1271,26 +1290,93 @@ public partial class MainWindow : Window
     async void Search_Click(object sender, RoutedEventArgs e)
     {
         var query = SearchBox.Text.Trim();
-        if (query == "") return;
+        if (query == "") { if (opened != null) await Browse(at); return; } // nothing asked for: the folders again
         SearchButton.IsEnabled = false;
         RestoreStatus.Text = "Searching…";
+        var shown = SnapshotList.ItemsSource; // ShowSnapshots sets a new list each time
         try
         {
             var snapshots = Shown();
             var password = RestorePassword();
             var found = await Task.Run(() => Engine.Find(snapshots, query, password, CancellationToken.None));
+            if (SnapshotList.ItemsSource != shown) { SearchButton.IsEnabled = true; return; } // another backup or job is shown by now: these aren't its files
             VersionList.ItemsSource = found.Take(2000).Select(v => new VersionItem(v)).ToList();
             SearchHint.Visibility = found.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             SearchHint.Text = opened == null ? "Nothing by that name in any backup of this job." : "Nothing by that name in this backup.";
             var files = found.Select(v => v.Rel.ToLowerInvariant()).Distinct().Count();
             RestoreStatus.Text = found.Count == 0 ? "" : $"{found.Count:N0} version{(found.Count == 1 ? "" : "s")} of {files:N0} file{(files == 1 ? "" : "s")}"
                                                     + (found.Count > 2000 ? ", showing the first 2,000" : "");
+            if (opened != null)
+            {
+                searched = true;
+                BrowsePath.Text = $"Files whose name contains “{query}”";
+                UpButton.Content = "Back to folders";
+                UpButton.IsEnabled = true;
+                BrowseRow.Visibility = Visibility.Visible;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Security.Cryptography.CryptographicException)
         {
-            RestoreStatus.Text = ex.Message;
+            if (SnapshotList.ItemsSource == shown) RestoreStatus.Text = ex.Message;
         }
         SearchButton.IsEnabled = true;
+    }
+
+    // ---- one backup opened: walked through folder by folder ----
+
+    string at = "";   // the folder shown, as the backup names it (C\Users\me); "" is its top
+    bool searched;    // the list holds a search's results, not a folder
+
+    async Task Browse(string folder)
+    {
+        var file = opened!;
+        var password = RestorePassword();
+        RestoreStatus.Text = "Reading…";
+        try
+        {
+            var list = await Task.Run(() => Engine.List(file, folder, password));
+            if (opened != file) return; // another backup was opened meanwhile
+            at = folder;
+            searched = false;
+            VersionList.ItemsSource = list.Select(x => new VersionItem(x.V, x.Dir)).ToList();
+            SearchHint.Text = "This folder is empty.";
+            SearchHint.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            BrowsePath.Text = folder == "" ? "This backup" : Engine.Original(folder);
+            UpButton.Content = "Up";
+            UpButton.IsEnabled = folder != "";
+            BrowseRow.Visibility = Visibility.Visible;
+            var folders = list.Count(x => x.Dir);
+            var files = list.Count - folders;
+            RestoreStatus.Text = $"{folders:N0} folder{(folders == 1 ? "" : "s")}, {files:N0} file{(files == 1 ? "" : "s")}";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Security.Cryptography.CryptographicException)
+        {
+            RestoreStatus.Text = ex.Message; // a wrong password among them: typed again, Enter reads the folder again
+        }
+    }
+
+    void Up_Click(object sender, RoutedEventArgs e) => _ = Browse(searched ? at : Path.GetDirectoryName(at) ?? "");
+
+    // only a click on a row counts, not one on the scroll bar beside a chosen row
+    static bool OnRow(ListBox list, RoutedEventArgs e) => e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement(list, d) != null;
+
+    void VersionList_Open(object sender, MouseButtonEventArgs e)
+    {
+        if (OnRow(VersionList, e) && VersionList.SelectedItem is VersionItem { Dir: true } item) _ = Browse(item.V.Rel);
+    }
+
+    void VersionList_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (opened == null) return;
+        if (e.Key == Key.Enter && VersionList.SelectedItem is VersionItem { Dir: true } item) _ = Browse(item.V.Rel);
+        else if (e.Key == Key.Back && UpButton.IsEnabled) Up_Click(sender, e);
+        else return;
+        e.Handled = true;
+    }
+
+    void OpenPassword_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && FileTab.IsChecked == true && opened != null) _ = Browse(at);
     }
 
     void Target_Checked(object sender, RoutedEventArgs e)
@@ -1309,11 +1395,14 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog(this) == true) RestoreBox.Text = dlg.FolderName;
     }
 
-    void RestoreBack_Click(object sender, RoutedEventArgs e) => ShowRestore(false);
+    bool fromHistory; // the backup shown was opened from a run in History: Back returns there
+
+    void RestoreBack_Click(object sender, RoutedEventArgs e) { if (fromHistory) History_Click(sender, e); else ShowRestore(false); }
 
     // ---- history: what each run of the job took and made ----
 
-    public sealed record HistoryRow(RunEntry Run)
+    // Backup: the one this run made, if it is still in the destination
+    public sealed record HistoryRow(RunEntry Run, string? Backup = null)
     {
         public string When => Times.Show(Run.Started);
         public string Took => Times.Span(Run.Seconds);
@@ -1340,13 +1429,39 @@ public partial class MainWindow : Window
         var done = job.History.Where(r => r.Problem != "Cancelled" && !r.Problem.StartsWith("Failed")).ToList();
         HistorySub.Text = job.Name + (job.History.Count == 0 ? "" : $"  ·  {job.History.Count:N0} run{(job.History.Count == 1 ? "" : "s")}, {done.Count:N0} finished")
             + (done.Count == 0 ? "" : $"  ·  {Times.Span((int)done.Average(r => r.Seconds))} on average");
-        HistoryList.ItemsSource = job.History.AsEnumerable().Reverse().Select(r => new HistoryRow(r)).ToList();
+        var backups = Engine.Snapshots(job.Destination);
+        HistoryList.ItemsSource = job.History.AsEnumerable().Reverse().Select(r => new HistoryRow(r, Engine.BackupOf(backups, r.Started, r.Seconds))).ToList();
         NoHistory.Visibility = job.History.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        HistorySelection_Changed(this, new RoutedEventArgs());
     }
+
+    void HistorySelection_Changed(object sender, RoutedEventArgs e)
+    {
+        var row = HistoryList.SelectedItem as HistoryRow;
+        HistoryOpenButton.IsEnabled = row?.Backup != null;
+        HistoryNote.Text = row == null ? (job.History.Count == 0 ? "" : "Choose a run to open the backup it made.")
+            : row.Backup == null ? "This run's backup isn't in the destination: none was made, it was removed since, or the drive is away."
+            : $"{Path.GetFileName(row.Backup)}  ·  {new Snapshot(row.Backup).Detail}";
+    }
+
+    // The run's backup alone in the Restore panel, at its files and folders: looked through, searched, restored from.
+    void HistoryOpen_Click(object sender, RoutedEventArgs e)
+    {
+        if (HistoryList.SelectedItem is not HistoryRow { Backup: { } file }) return;
+        OpenBackup(file);
+        fromHistory = true;
+        if (SnapshotList.Items.Count > 0) FileTab.IsChecked = true;
+    }
+
+    void HistoryList_DoubleClick(object sender, MouseButtonEventArgs e) { if (OnRow(HistoryList, e)) HistoryOpen_Click(sender, e); }
+
+    void HistoryList_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { HistoryOpen_Click(sender, e); e.Handled = true; } }
+
+    void HistoryBack_Click(object sender, RoutedEventArgs e) => ShowRestore(false);
 
     async void RestoreStart_Click(object sender, RoutedEventArgs e)
     {
-        if (cts != null) return;
+        if (cts != null) { RestoreStatus.Text = "A backup or a restore is running. Restore when it ends."; return; }
         string? into = null;
         if (TargetFolder.IsChecked == true)
         {
@@ -1356,6 +1471,14 @@ public partial class MainWindow : Window
         if (FileTab.IsChecked == true)
         {
             if (VersionList.SelectedItem is not VersionItem item) return;
+            if (item.Dir)
+            {   // a folder goes the way a whole backup does: it can be long, so it runs in the job's footer
+                var from = new Snapshot(item.V.Snapshot);
+                if (into == null && !Ask.Yes(this, "Restore", $"Overwrite changed files in {item.V.OriginalPath} with the versions from {from.Label}?", warning: true)) return;
+                ShowRestore(false);
+                _ = RestoreAsync(opener ?? new Job { Name = from.Name }, from, into, from.Encrypted ? RestorePassword() : null, item.V.Rel);
+                return;
+            }
             if (into == null && !Ask.Yes(this, "Restore", $"Replace {Path.Combine(item.Folder, item.Name)} with the version from {item.When}?", warning: true)) return;
             try
             {
@@ -1378,7 +1501,7 @@ public partial class MainWindow : Window
         {   // a wrong password is said here, where it can be typed again, not after the panel has closed
             RestoreStartButton.IsEnabled = false;
             RestoreStatus.Text = "Checking…";
-            try { await Task.Run(() => Engine.Probe(snap.Path, password)); RestoreStatus.Text = ""; }
+            try { if (Engine.IsArchive(snap.Path)) await Task.Run(() => Engine.Probe(snap.Path, password)); RestoreStatus.Text = ""; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException) { RestoreStatus.Text = ex.Message; return; }
             finally { RestoreStartButton.IsEnabled = true; }
             if (cts != null) { RestoreStatus.Text = "A backup started meanwhile: restore when it ends."; return; }
@@ -1389,26 +1512,30 @@ public partial class MainWindow : Window
         _ = RestoreAsync(opened == null ? job : opener ?? new Job { Name = snap.Name }, snap, into, password);
     }
 
-    async Task RestoreAsync(Job j, Snapshot snap, string? into, string? password)
+    // `only`: one folder of the backup, as the backup names it
+    async Task RestoreAsync(Job j, Snapshot snap, string? into, string? password, string? only = null)
     {
-        var progress = StartJob(j, true, $"{j.Name}: restore of {snap.Name} to {into ?? "original locations"} started");
+        bool Within(FileVersion v) => only == null || v.Rel.StartsWith(only + "\\", StringComparison.OrdinalIgnoreCase);
+        var progress = StartJob(j, true, $"{j.Name}: restore of {snap.Name}{(only == null ? "" : ", folder " + Engine.Original(only) + ",")} to {into ?? "original locations"} started");
         var token = cts!.Token;
         List<string> netLabs = new(), databases = new();
         using var busy = Program.BusyMark(); // past EndJob: no update until the databases are back on their server too
         try
         {
-            var r = await Task.Run(() => Engine.Restore(snap.Path, into, password, Store.Log, progress, token));
+            var r = await Task.Run(() => Engine.Restore(snap.Path, into, password, Store.Log, progress, token, only));
             note = $"Restored {r.Copied:N0} files ({Size(r.BytesCopied)}), {r.Linked:N0} already up to date"
                  + (r.Failed > 0 ? $", {r.Failed:N0} failed (see Log)" : "");
-            if (into == null && j.Sources.FirstOrDefault(Homeport.Is) is string port)
+            if (into == null && j.Sources.FirstOrDefault(Homeport.Is) is string port
+                && (only == null || (Engine.RelPath(port) + "\\").StartsWith(only + "\\", StringComparison.OrdinalIgnoreCase)
+                                 || (only + "\\").StartsWith(Engine.RelPath(port) + "\\", StringComparison.OrdinalIgnoreCase)))
                 note += $". Homeport's apps: open Homeport, Backups…, Restore from a file…, and choose the app's file in {port}";
             // back in their places, Net Labs' files go on to where they came from (PutBackNetLabs asks first)
             if (into == null)
                 netLabs = (await Task.Run(() => Engine.Find(new[] { snap.Path }, "netlabs-", password, CancellationToken.None)))
-                    .Select(v => Path.GetDirectoryName(v.OriginalPath)!).Where(NetLabs.Is).ToList();
+                    .Where(Within).Select(v => Path.GetDirectoryName(v.OriginalPath)!).Where(NetLabs.Is).ToList();
             if (into == null)
                 databases = (await Task.Run(() => Engine.Find(new[] { snap.Path }, Databases.Marker, password, CancellationToken.None)))
-                    .Select(v => Path.GetDirectoryName(v.OriginalPath)!).Where(Databases.Is).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    .Where(Within).Select(v => Path.GetDirectoryName(v.OriginalPath)!).Where(Databases.Is).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
         catch (OperationCanceledException) { note = "Restore cancelled; files restored so far stay in place"; }
         catch (Exception e) { note = "Restore failed: " + e.Message; Store.Log($"{j.Name}: restore failed: {e}"); }
@@ -1719,5 +1846,84 @@ public partial class MainWindow : Window
         if (Dwm(h, 38, 3) != 0)                          // acrylic; missing before Windows 11 22H2
             w.SetResourceReference(BackgroundProperty, "Ground");
         Dwm(h, 33, 2);                                   // rounded corners
+        Chrome(w, h);
+    }
+
+    struct ThemeOptions { public uint Flags, Mask; }
+    [DllImport("uxtheme.dll")] static extern int SetWindowThemeAttribute(IntPtr hwnd, int attribute, ref ThemeOptions options, uint size);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd, int index);
+    [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr hwnd, int index, int value);
+
+    /// The title bar, drawn by the window itself over what it holds, so that it wears the window's own floor: the bar
+    /// Windows draws shows the acrylic alone, lighter than the rest. Icon, title, and the buttons a window of its kind has.
+    // ponytail: the pointer over Maximize doesn't open Windows 11's snap layouts (Win+Z does); that takes answering WM_NCHITTEST.
+    static void Chrome(Window w, IntPtr h)
+    {
+        // The frame reaches over the whole window (for the acrylic), and Windows draws its own buttons in it, faintly, behind
+        // these. The theme attribute stops that in a normal window; maximized, only a window without the system-menu style is
+        // spared, so Alt+Space opens no menu here. Before the first frame: changed later, they come back. (As File Labs does.)
+        SetWindowLong(h, -16 /* GWL_STYLE */, GetWindowLong(h, -16) & ~0x00080000 /* WS_SYSMENU */);
+        var bare = new ThemeOptions { Flags = 1 | 2 | 4, Mask = 1 | 2 | 4 }; // NODRAWCAPTION | NODRAWICON | NOSYSMENU
+        SetWindowThemeAttribute(h, 1 /* WTA_NONCLIENT */, ref bare, (uint)Marshal.SizeOf<ThemeOptions>());
+        var sized = w.ResizeMode != ResizeMode.NoResize;
+        var all = new Grid { RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition() } };
+        System.Windows.Shell.WindowChrome.SetWindowChrome(w, new()
+        {
+            CaptionHeight = 32, GlassFrameThickness = new Thickness(-1), UseAeroCaptionButtons = false,
+            ResizeBorderThickness = sized ? SystemParameters.WindowResizeBorderThickness : default,
+        });
+        var body = (FrameworkElement)w.Content;
+        var bar = new DockPanel { Height = 32 };
+        // The floor under the bar, in whichever theme. A layer of its own, below the body: what the body draws up into the
+        // bar (the main window's sidebar shade) then lies on the floor as it does lower down, and under the bar's own things.
+        var floor = new Border();
+        floor.SetBinding(Border.BackgroundProperty, new Binding("Background") { Source = body });
+        var faded = new List<UIElement>(); // what a window that isn't the active one shows paler, as Windows does
+
+        Button Cap(string glyph, string name, Action act, string style = "Caption")
+        {
+            var b = new Button { Content = glyph, Style = (Style)Application.Current.FindResource(style), ToolTip = name };
+            AutomationProperties.SetName(b, name);
+            b.Click += (_, _) => act();
+            DockPanel.SetDock(b, Dock.Right);
+            bar.Children.Add(b);
+            faded.Add(b);
+            return b;
+        }
+        Cap("\uE8BB", "Close", w.Close, "CaptionClose");
+        if (sized)
+        {
+            var max = Cap("\uE922", "Maximize", () => w.WindowState = w.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized);
+            void State()
+            {
+                var full = w.WindowState == WindowState.Maximized;
+                // maximized, Windows pushes the window's frame past the screen's edges: its resize border and 4 more
+                var b = SystemParameters.WindowResizeBorderThickness;
+                all.Margin = full ? new Thickness(b.Left + 4, b.Top + 4, b.Right + 4, b.Bottom + 4) : default;
+                max.Content = full ? "\uE923" : "\uE922";
+                max.ToolTip = full ? "Restore down" : "Maximize";
+                AutomationProperties.SetName(max, (string)max.ToolTip);
+            }
+            w.StateChanged += (_, _) => State();
+            State();
+            Cap("\uE921", "Minimize", () => w.WindowState = WindowState.Minimized);
+        }
+        var mark = new Image { Source = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/app.ico")), Width = 16, Height = 16, Margin = new Thickness(12, 0, 8, 0) };
+        RenderOptions.SetBitmapScalingMode(mark, BitmapScalingMode.HighQuality);
+        bar.Children.Add(mark);
+        var title = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        title.SetBinding(TextBlock.TextProperty, new Binding("Title") { Source = w });
+        bar.Children.Add(title);
+        faded.Add(title);
+        void Active() { foreach (var e in faded) e.Opacity = w.IsActive ? 1 : 0.5; }
+        w.Activated += (_, _) => Active();
+        w.Deactivated += (_, _) => Active();
+
+        w.Content = all; // takes the body out of the window first
+        Grid.SetRow(body, 1);
+        Panel.SetZIndex(bar, 1);
+        all.Children.Add(floor);
+        all.Children.Add(body);
+        all.Children.Add(bar);
     }
 }

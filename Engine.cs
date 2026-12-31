@@ -479,15 +479,18 @@ public static class Engine
 
     // into == null: back to the original paths. Otherwise the backup's layout (C\Users\...) is recreated
     // inside `into`. Files already identical are skipped; files not in the backup are left alone.
-    public static RunResult Restore(string snapshot, string? into, string? password, Action<string> log, Action<double, string>? progress, CancellationToken ct)
+    // `only`: just that folder of the backup, named as the backup names it (C\Users\me).
+    public static RunResult Restore(string snapshot, string? into, string? password, Action<string> log, Action<double, string>? progress, CancellationToken ct, string? only = null)
     {
         CheckRestoreTarget(snapshot, into);
         var st = new Stats();
         if (IsArchive(snapshot))
         {
             using var zip = OpenArchive(snapshot, password);
-            st.Total = zip.Entries.Sum(e => e.Length + PerFile);
-            foreach (var e in zip.Entries)
+            var entries = only == null ? zip.Entries.ToList()
+                : zip.Entries.Where(e => e.FullName.StartsWith(only.Replace('\\', '/') + "/", StringComparison.OrdinalIgnoreCase)).ToList();
+            st.Total = entries.Sum(e => e.Length + PerFile);
+            foreach (var e in entries)
             {
                 ct.ThrowIfCancellationRequested();
                 var dump = IsDump(zip, e);
@@ -507,8 +510,9 @@ public static class Engine
         }
         else
         {
-            st.Total = Scan(new DirectoryInfo(snapshot), snapshot, st, ct);
-            RestoreDir(new DirectoryInfo(snapshot), "", into, st, log, progress, ct);
+            var from = new DirectoryInfo(only == null ? snapshot : Path.Combine(snapshot, only));
+            st.Total = Scan(from, from.FullName, st, ct);
+            RestoreDir(from, only ?? "", into, st, log, progress, ct);
         }
         return new RunResult(snapshot, st.Copied, st.Linked, st.Failed, st.Bytes);
     }
@@ -541,6 +545,34 @@ public static class Engine
             }
             Advance(st, f.Length, to, progress);
         }
+    }
+
+    /// What one folder of a backup holds, folders first: `folder` as the backup names it (C\Users\me), "" for its top.
+    /// A folder comes with no time and no size.
+    // ponytail: an archive is read through for each folder shown; keep its list of names if a huge one opens slowly.
+    public static List<(FileVersion V, bool Dir)> List(string snapshot, string folder, string? password)
+    {
+        var found = new List<(FileVersion V, bool Dir)>();
+        if (IsArchive(snapshot))
+        {
+            var prefix = folder == "" ? "" : folder.Replace('\\', '/') + "/";
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using var zip = OpenArchive(snapshot, password);
+            foreach (var e in zip.Entries)
+            {
+                if (e.FullName.Length == prefix.Length || !e.FullName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                var slash = e.FullName.IndexOf('/', prefix.Length);
+                if (slash < 0) // a dump under the name it is restored to, as Find lists it
+                    found.Add((new FileVersion(snapshot, (IsDump(zip, e) ? e.FullName[..^4] : e.FullName).Replace('/', '\\'), e.LastWriteTime.DateTime, e.Length), false));
+                else if (seen.Add(e.FullName[..slash]))
+                    found.Add((new FileVersion(snapshot, e.FullName[..slash].Replace('/', '\\'), default, 0), true));
+            }
+        }
+        else
+            foreach (var e in new DirectoryInfo(Path.Combine(snapshot, folder)).EnumerateFileSystemInfos())
+                found.Add(e is FileInfo f ? (new FileVersion(snapshot, Path.Combine(folder, f.Name), f.LastWriteTime, f.Length), false)
+                                          : (new FileVersion(snapshot, Path.Combine(folder, e.Name), default, 0), true));
+        return found.OrderByDescending(x => x.Dir).ThenBy(x => x.V.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// Every distinct version of files whose name contains `query`, across the given backups.
@@ -655,6 +687,14 @@ public static class Engine
             .Concat(Directory.GetFiles(dest).Where(f => IsArchive(f) && IsStamp(Path.GetFileNameWithoutExtension(f))))
             .OrderBy(Path.GetFileName, StringComparer.Ordinal).ToList();
 
+    /// The backup a run made, among a destination's: the one named while the run went. Null when it made none, or it is gone.
+    // ponytail: told by the clock on both sides; a run across the hour the clocks go back may find none.
+    public static string? BackupOf(IEnumerable<string> snapshots, DateTime started, int seconds)
+    {
+        var from = new DateTime(started.Ticks - started.Ticks % TimeSpan.TicksPerSecond); // a backup's name holds whole seconds
+        return snapshots.FirstOrDefault(s => Date(s) >= from && Date(s) <= started.AddSeconds(seconds + 1));
+    }
+
     public static bool IsStamp(string name) => DateTime.TryParseExact(name, Stamp, CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
 
     /// Which backups the policy lets go. Smart: everything from the last 24 hours, the newest of each
@@ -677,12 +717,15 @@ public static class Engine
         return oldestFirst.Where(s => !kept.Contains(s)).ToList();
     }
 
+    /// How the progress text starts once the backup itself is made and only old ones are being removed (the window's clock stops turning).
+    public const string Made = "Backup complete";
+
     // The new backup is whole by now, so Cancel only leaves the rest of the old ones for the next run.
     static void Prune(string dest, RunOptions o, Action<string> log, Action<double, string>? progress, CancellationToken ct)
     {
         var old = Expired(Snapshots(dest), o.SmartKeep, o.Keep, DateTime.Now);
         for (var i = 0; i < old.Count && !ct.IsCancellationRequested; i++)
-            if (Remove(old[i], old.Count == 1 ? "Backup made, removing an old one" : $"Backup made, removing old ones ({i + 1} of {old.Count})", log, progress, ct))
+            if (Remove(old[i], Made + (old.Count == 1 ? ", performing maintenance" : $", performing maintenance ({i + 1} of {old.Count})"), log, progress, ct))
                 log($"Removed old backup {Path.GetFileName(old[i])}");
     }
 
