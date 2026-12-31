@@ -1029,9 +1029,13 @@ public partial class MainWindow : Window
         try
         {
             await NetLabs.Refresh(j.Sources, app.Homes);
-            await Databases.Refresh(j.Sources, app.Databases, progress, token);
-            await Homeport.Refresh(j.Sources, app.Homeports, progress, token);
+            // A job with open files runs as administrator, and the dump tools, found on the PATH too, must never start with
+            // those rights: its databases are saved as files here first, as in a job of folders.
             var o = j.Options();
+            if (!j.OpenFiles) o = o with { Databases = app.Databases };
+            await Databases.Refresh(j.Sources, app.Databases, o.Zip != null && !j.OpenFiles,
+                app.Jobs.Where(x => x.Format == "Folders").SelectMany(x => x.Sources), progress, token);
+            await Homeport.Refresh(j.Sources, app.Homeports, progress, token);
             var r = j.OpenFiles ? await RunElevated(j, progress, token) : await Task.Run(() => Engine.Run(o, Store.Log, progress, token));
             j.LastRun = DateTime.Now;
             j.DestVolume = Drives.Volume(j.Destination);

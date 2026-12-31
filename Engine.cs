@@ -19,6 +19,7 @@ public sealed record RunOptions(IReadOnlyList<string> Sources, string Destinatio
     public bool SmartKeep { get; init; }                             // else: the last Keep backups
     public int Keep { get; init; } = 30;
     public bool OpenFiles { get; init; }                             // read from a VSS shadow copy (needs admin)
+    public IReadOnlyList<DbLink> Databases { get; init; } = Array.Empty<DbLink>(); // with Zip: their dumps go straight into the archive
 }
 
 public sealed record RunResult(string Snapshot, int Copied, int Linked, int Failed, long BytesCopied);
@@ -114,7 +115,16 @@ public static class Engine
                             archive, o.Zip ?? default, st, log, progress);
                     }
                     else if (archive != null)
-                        Copy(new DirectoryInfo(read[src]), src, rel.Replace('\\', '/'), null, archive, o.Zip!.Value, st, log, progress, ct);
+                    {
+                        if (Databases.Link(o.Databases, src) is { } link && Databases.Streamed(link, true))
+                        {
+                            // of the folder only its note: a dump lying there is a job of folders' own, and an older one
+                            Dump(link, rel.Replace('\\', '/'), archive, o.Zip!.Value, st, progress, ct);
+                            CopyFile(new FileInfo(Path.Combine(read[src], Databases.Marker)), Path.Combine(src, Databases.Marker),
+                                rel.Replace('\\', '/') + "/" + Databases.Marker, null, archive, o.Zip!.Value, st, log, progress);
+                        }
+                        else Copy(new DirectoryInfo(read[src]), src, rel.Replace('\\', '/'), null, archive, o.Zip!.Value, st, log, progress, ct);
+                    }
                     else
                     {
                         var baseDir = previous.Select(s => Path.Combine(s, rel)).FirstOrDefault(Directory.Exists);
@@ -188,6 +198,30 @@ public static class Engine
             st.Failed++; log($"Skipped {real}: {ex.Message}");
         }
         Advance(st, f.Length, real, progress);
+    }
+
+    // A database server's folder in an archive job: each database is written into the archive as its server sends it, so
+    // it is compressed (and encrypted) on the way and never lies on this PC's drive. The folder's note follows, as a file.
+    // How large a dump will be isn't known before it ends, so the bar stays where it is and the line counts what has come.
+    static void Dump(DbLink link, string prefix, ZipArchive zip, CompressionLevel level, Stats st, Action<double, string>? progress, CancellationToken ct)
+    {
+        var at = st.Total == 0 ? 0 : Math.Min(0.99, (double)st.Done / st.Total);
+        for (int i = 0; i < link.Names.Count; i++)
+        {
+            var what = $"Backing up the database {link.Names[i]} ({i + 1} of {link.Names.Count})";
+            progress?.Invoke(at, what);
+            long size = 0;
+            using (var entry = zip.CreateEntry(prefix + "/" + Databases.FileFor(link.Kind, link.Names[i]), level).Open())
+                Databases.DumpTo(link, link.Names[i], entry, total =>
+                {
+                    size = total;
+                    if (progress == null || st.Clock.ElapsedMilliseconds < 150) return;
+                    st.Clock.Restart();
+                    progress(at, $"{what} · {Size(total)}");
+                }, ct).GetAwaiter().GetResult();
+            st.Copied++;
+            st.Bytes += size;
+        }
     }
 
     // A NAS can refuse the rename for a few seconds after the copy ("Access to the path is denied"): Windows' SMB

@@ -2,6 +2,14 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.16.0 | 2026-12-31 | Databases go straight into the archive
+A job that writes a Zip or an Encrypted archive no longer saves a MySQL, MariaDB or PostgreSQL database on this PC first. The dump goes into the archive as the server sends it, so a database larger than the PC's free space can be backed up.
+- **Nothing of the database is written to this PC's drive.** Before, each database was saved in Backup Labs' data folder and then archived. That took the database's whole size in free space, and twice that while a new dump replaced the old one.
+- The dump in the archive is the same as before, byte for byte, and is restored the same way.
+- While a database is read, the status line counts how much has come. The bar waits, because the size isn't known until the end.
+- Dumps that earlier versions left in the data folder are removed at the first such backup, unless a job in the Folders format backs up the same server and still needs them.
+- Unchanged: jobs in the Folders format still keep the file, to tell an unchanged database by. So do jobs that back up open files: they run as administrator, and the database tools are kept away from those rights. SQL Server writes its `.bak` itself, as before. Putting a database back on its server still writes the dump to the drive first.
+
 ## 1.15.3 | 2026-12-28 | Updates from a management tool wait for the backup
 - When a remote management tool installs a new version during a backup, a restore or a clone, the update now waits and installs by itself when that ends, including the removal of old backups. Before, it had to be run again. The tool still gets exit code 7, as nothing is installed yet.
 - A waiting update survives a restart of the PC, and a newer one takes its place.

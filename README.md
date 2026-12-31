@@ -32,7 +32,9 @@ Screenshots, a comparison with other backup tools and the full guide: **[protago
 - **Smart retention:** everything from the last day, one a day for a month, one a week for a year. Or simply the last N.
 - **Exclusions:** `node_modules; *.tmp; C:\Users\me\AppData`.
 - **Databases: MySQL, MariaDB, SQL Server and PostgreSQL.** "Databases…" connects to a server and lists its databases; the ones you
-  tick are saved as files before each backup and backed up with the job, in its format and schedule. MySQL and MariaDB:
+  tick are backed up with the job, in its format and schedule. In a Zip or Encrypted job, MySQL, MariaDB and PostgreSQL
+  dumps go straight into the archive as the server sends them, so a database larger than the PC's free space can be
+  backed up; in a Folders job, in a job that backs up open files, and for SQL Server, they are saved as files before each backup. MySQL and MariaDB:
   one `.sql` a database through `mysqldump` (from MySQL, MariaDB or MySQL Workbench, which must be on the PC), unchanged
   databases stay unchanged files. SQL Server: one `.bak` a database, `BACKUP DATABASE … WITH COPY_ONLY`, so your own
   chain of backups is left alone; a server on this PC writes straight into Backup Labs' folder, one on another computer
@@ -96,7 +98,7 @@ whose asset ends in `setup.exe` and checks it against the SHA-256 GitHub publish
 | `Engine.cs` | backup, retention, restore, file versions, shadow copies |
 | `Crypto.cs` | the encrypted archive stream, the saved password (DPAPI) |
 | `Program.cs` | entry point, USB drive tracking, the elevated run for open files |
-| `Databases.cs`, `DbDialog.xaml` | MySQL/MariaDB, SQL Server and PostgreSQL databases dumped before a run, put back after a restore |
+| `Databases.cs`, `DbDialog.xaml` | MySQL/MariaDB, SQL Server and PostgreSQL databases dumped before a run, or straight into its archive, and put back after a restore |
 | `Jobs.cs` | jobs, settings (and reading older settings files), when a job runs (`Schedule`) |
 | `Ecosystem.cs` | the shared `%APPDATA%\ProtagonistLabs` folder: card, jobs file, sister apps, the apps' data job |
 | `MainWindow.xaml(.cs)` | the window, tray, scheduling, real-time watching |

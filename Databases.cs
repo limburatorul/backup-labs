@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Pipes;
 using System.Linq;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -35,6 +36,8 @@ public sealed class DbLink
 ///   MySQL Workbench install. SQL Server: BACKUP DATABASE … WITH COPY_ONLY, one .bak a database, so the server's own chain
 ///   of backups is left as it is. PostgreSQL: pg_dump, one .sql a database (CREATE DATABASE included), through the tools
 ///   PostgreSQL or pgAdmin install.
+/// A job that writes an archive skips the folder for MySQL and PostgreSQL: their dumps go into the archive as they are read
+/// (Streamed), so a database larger than this PC's free space can still be backed up.
 /// A restore to the original places writes the files back, and then, after asking, puts the databases back on the server.
 static class Databases
 {
@@ -80,14 +83,28 @@ static class Databases
         if (!File.Exists(file) || File.ReadAllText(file) != text) File.WriteAllText(file, text);
     }
 
+    /// The server whose folder a source is, if it is one.
+    public static DbLink? Link(IEnumerable<DbLink> links, string source) => links.FirstOrDefault(l => Same(l.Folder, source));
+
+    /// A job that writes an archive gets MySQL's and PostgreSQL's dumps straight into it, compressed as the server sends them
+    /// (Engine.Dump): nothing of them is written to this PC's drive. SQL Server writes its .bak itself, so it can't; and a job
+    /// of folders keeps a file here to tell an unchanged database by.
+    public static bool Streamed(DbLink link, bool archive) => archive && link.Kind != SqlServer;
+
     /// Dumps every database source of the job; throws with a sentence for the job's status when one can't be had.
-    public static async Task Refresh(IEnumerable<string> sources, List<DbLink> links, Action<double, string> progress, CancellationToken ct)
+    /// `kept`: the sources of the jobs of folders, whose dumps an archive job leaves where they are.
+    public static async Task Refresh(IEnumerable<string> sources, List<DbLink> links, bool archive, IEnumerable<string> kept, Action<double, string> progress, CancellationToken ct)
     {
         foreach (var src in sources.Where(Is))
         {
-            var link = links.FirstOrDefault(l => Same(l.Folder, src))
+            var link = Link(links, src)
                        ?? throw new InvalidOperationException($"{Label(src)} isn't connected on this PC: remove it from the job and add it again.");
-            await Export(link, progress, ct);
+            if (!Streamed(link, archive)) { await Export(link, progress, ct); continue; }
+            WriteMarker(link);
+            // A dump left here by an earlier run, or by a restore, only takes room now. Unless a job of folders backs up the
+            // same server: it tells an unchanged database by that file, and would copy it whole again without it.
+            if (kept.Any(k => Same(k, src))) continue;
+            foreach (var f in Directory.EnumerateFiles(link.Folder, "*.sql*")) File.Delete(f);
         }
     }
 
@@ -151,24 +168,53 @@ static class Databases
 
     // ---- MySQL, MariaDB and PostgreSQL, through their own tools ----
 
+    static string DumpTool(DbLink link) => link.Kind == Postgres ? "pg_dump.exe" : "mysqldump.exe";
+
+    static List<string> DumpArgs(DbLink link, string name, string to)
+    {
+        if (link.Kind == Postgres) return new() { "--create", "--clean", "--if-exists", "--encoding=UTF8", $"--file={to}", "-d", name };
+        var args = new List<string> { "--single-transaction", "--routines", "--events", "--triggers", "--hex-blob", "--skip-dump-date", $"--result-file={to}" };
+        // MySQL 8's mysqldump asks a MariaDB or 5.7 server for column statistics it doesn't have; MariaDB's doesn't know the option
+        if (!Tool("mysqldump.exe").Contains("MariaDB", StringComparison.OrdinalIgnoreCase)) args.Add("--column-statistics=0");
+        args.AddRange(new[] { "--databases", name });
+        return args;
+    }
+
     static async Task Dump(DbLink link, string name, string file, CancellationToken ct)
     {
         var tmp = file + ".tmp";
-        List<string> args;
-        if (link.Kind == Postgres)
-            args = new() { "--create", "--clean", "--if-exists", "--encoding=UTF8", $"--file={tmp}", "-d", name };
-        else
-        {
-            args = new() { "--single-transaction", "--routines", "--events", "--triggers", "--hex-blob", "--skip-dump-date", $"--result-file={tmp}" };
-            // MySQL 8's mysqldump asks a MariaDB or 5.7 server for column statistics it doesn't have; MariaDB's doesn't know the option
-            if (!Tool("mysqldump.exe").Contains("MariaDB", StringComparison.OrdinalIgnoreCase)) args.Add("--column-statistics=0");
-            args.AddRange(new[] { "--databases", name });
-        }
-        try { await Run(link, link.Kind == Postgres ? "pg_dump.exe" : "mysqldump.exe", args, ct); }
+        try { await Run(link, DumpTool(link), DumpArgs(link, name, tmp), ct); }
         catch { File.Delete(tmp); throw; }
         // only when it differs: an unchanged database stays an unchanged file, hard-linked from one backup to the next
         if (File.Exists(file) && SameDump(file, tmp)) File.Delete(tmp);
         else File.Move(tmp, file, true);
+    }
+
+    /// One database dumped straight into `to`. The tool is given a pipe where it would be given a file, so what it writes
+    /// is the same, byte for byte (its standard output would have Windows' line ends put in), and none of it is on a drive.
+    /// `wrote`: the bytes so far.
+    public static async Task DumpTo(DbLink link, string name, Stream to, Action<long> wrote, CancellationToken ct)
+    {
+        var pipe = $"backuplabs-{Guid.NewGuid():N}";
+        await using var from = new NamedPipeServerStream(pipe, PipeDirection.In, 1, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, 1 << 20, 0);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        long total = 0;
+        try
+        {
+            var opened = from.WaitForConnectionAsync(stop.Token);
+            var tool = Run(link, DumpTool(link), DumpArgs(link, name, @"\\.\pipe\" + pipe), stop.Token);
+            // a tool that can't sign in ends before it opens the pipe: what it said is the answer then
+            if (await Task.WhenAny(opened, tool) == opened)
+            {
+                await opened;
+                var buffer = new byte[1 << 20];
+                for (int n; (n = await from.ReadAsync(buffer, stop.Token)) > 0; wrote(total += n)) to.Write(buffer, 0, n);
+            }
+            await tool;
+        }
+        finally { stop.Cancel(); } // after a failure here, the tool is stopped; so is the wait for a pipe it never opened
+        if (total == 0) throw new InvalidOperationException($"{Name(link.Kind)} at {link.Server}: {name} came back empty.");
     }
 
     /// Runs one of the server's tools and returns what it wrote. The sign-in goes through a file in this user's temp folder

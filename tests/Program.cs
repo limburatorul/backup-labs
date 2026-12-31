@@ -882,6 +882,84 @@ if (system != null)
     Check(Databases.Label(dbLink.Folder) == "MySQL at db.local:3307 (shop, blog)" && Databases.Label(home) == NetLabs.Label(home) && Databases.Label(@"D:\Photos") == @"D:\Photos"
           && !File.ReadAllText(Path.Combine(dbLink.Folder, Databases.Marker)).Contains(dbLink.Password),
           "a database folder's row names its server and databases; its note keeps no password");
+    Check(Databases.Streamed(dbLink, true) && !Databases.Streamed(dbLink, false) && !Databases.Streamed(new DbLink { Kind = Databases.SqlServer }, true),
+          "MySQL's and PostgreSQL's dumps go straight into an archive; SQL Server's .bak, and a job of folders, go through the folder");
+}
+
+// ---- a database dumped straight into an archive: on a PC with PostgreSQL installed, against a server made for the test ----
+var pgBin = Directory.Exists(@"C:\Program Files\PostgreSQL")
+    ? Directory.EnumerateDirectories(@"C:\Program Files\PostgreSQL").Select(d => Path.Combine(d, "bin")).LastOrDefault(b => File.Exists(Path.Combine(b, "..", "share", "postgres.bki"))) : null; // the server too, not only its tools
+if (pgBin == null) Console.WriteLine("skip a database dumped straight into an archive: PostgreSQL's server isn't installed here");
+else
+{
+    var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+    listener.Start();
+    var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port.ToString();
+    listener.Stop();
+    var data = Path.Combine(root, "pg");
+    void Pg(string exe, params string[] a)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(pgBin, exe)) { UseShellExecute = false, CreateNoWindow = true };
+        foreach (var x in a) start.ArgumentList.Add(x);
+        using var p = System.Diagnostics.Process.Start(start)!;
+        p.WaitForExit();
+        if (p.ExitCode != 0) throw new InvalidOperationException($"{exe} {string.Join(' ', a)}: exit code {p.ExitCode}");
+    }
+    void Sql(string db, string sql) => Pg("psql.exe", "-h", "127.0.0.1", "-p", port, "-U", "postgres", "-d", db, "-q", "-v", "ON_ERROR_STOP=1", "-c", sql);
+    Pg("initdb.exe", "-D", data, "-U", "postgres", "-A", "trust", "-E", "UTF8", "--no-sync");
+    Pg("pg_ctl.exe", "-D", data, "-o", $"-p {port} -c listen_addresses=127.0.0.1", "-l", Path.Combine(root, "pg.log"), "-w", "start");
+    try
+    {
+        Sql("postgres", "CREATE DATABASE shop");
+        // more than the pipe holds at once (1 MB), and a function whose body has Windows' line ends, which must come back as they are
+        Sql("shop", "CREATE TABLE orders AS SELECT g AS id, md5(g::text) AS note FROM generate_series(1, 80000) g;"
+            + " CREATE FUNCTION two() RETURNS text LANGUAGE sql AS $$ SELECT E'a\r\nb' -- one\r\n $$");
+        var pg = new DbLink { Kind = Databases.Postgres, Server = "127.0.0.1:" + port, User = "postgres", Names = { "shop" } };
+        var sources = new[] { pg.Folder };
+        var file = Path.Combine(pg.Folder, "shop.sql");
+        Databases.Refresh(sources, new() { pg }, false, sources, (_, _) => { }, default).GetAwaiter().GetResult();
+        var viaFolder = Path.Combine(root, "shop-folder.sql");
+        File.Copy(file, viaFolder);
+        Databases.Refresh(sources, new() { pg }, true, sources, (_, _) => { }, default).GetAwaiter().GetResult();
+        Check(File.Exists(file), "an archive job leaves the dump of a job of folders on the same server where it is");
+        File.WriteAllText(file, "an older dump"); // must not reach the archive, in the fresh dump's place or beside it
+
+        var said = new List<string>();
+        var arc = Backup(new RunOptions(sources, Path.Combine(root, "dst-pg")) { Zip = CompressionLevel.Fastest, Password = "pw", Databases = new[] { pg } }, (_, t) => said.Add(t));
+        var fromPg = Path.Combine(root, "from-pg");
+        Engine.Restore(arc.Snapshot, fromPg, "pw", log.Add, null, default);
+        var viaArchive = Path.Combine(fromPg, Engine.RelPath(pg.Folder), "shop.sql");
+        Check(new FileInfo(viaFolder).Length > 2 << 20 && File.ReadAllText(viaFolder).Contains("a\r\nb") && Databases.SameDump(viaFolder, viaArchive)
+              && new FileInfo(viaArchive).Length == new FileInfo(viaFolder).Length,
+              "a database dumped straight into an encrypted archive is the dump the folder way gives, line ends and all");
+        Databases.Refresh(sources, new() { pg }, true, Array.Empty<string>(), (_, _) => { }, default).GetAwaiter().GetResult();
+        Check(!File.Exists(file) && File.Exists(Path.Combine(pg.Folder, Databases.Marker)), "with no job of folders on the server, an archive job leaves no dump in the database's folder, only its note");
+        Check(arc.Copied == 2 && arc.Failed == 0 && arc.BytesCopied > 2 << 20 && !File.Exists(file) && File.Exists(Path.Combine(fromPg, Engine.RelPath(pg.Folder), Databases.Marker))
+              && said.Any(t => t.StartsWith("Backing up the database shop (1 of 1) · ")),
+              "the archive holds the dump and the folder's note, and the progress line counts what has come");
+        Check(Engine.Verify(arc.Snapshot, "pw", default).Bad.Count == 0, "such an archive verifies whole");
+
+        try
+        {
+            Backup(new RunOptions(sources, Path.Combine(root, "dst-pg")) { Zip = CompressionLevel.Fastest, Databases = new[] { new DbLink { Kind = pg.Kind, Server = pg.Server, User = "postgres", Names = { "nosuch" } } } });
+            Check(false, "a database that can't be dumped fails the backup");
+        }
+        catch (InvalidOperationException e) { Check(e.Message.Contains("nosuch") && Engine.Snapshots(Path.Combine(root, "dst-pg")).Count == 1, "a database that can't be dumped fails the backup, and leaves no archive: " + e.Message); }
+        using (var stop = new CancellationTokenSource())
+        {
+            Sql("shop", "CREATE TABLE big AS SELECT g AS id, repeat(md5(g::text), 8) AS note FROM generate_series(1, 400000) g");
+            var others = System.Diagnostics.Process.GetProcessesByName("pg_dump").Select(p => p.Id).ToHashSet(); // not this test's
+            try
+            {
+                Backup(new RunOptions(sources, Path.Combine(root, "dst-pg")) { Zip = CompressionLevel.NoCompression, Databases = new[] { pg } }, (_, t) => { if (t.Contains(" · ")) stop.Cancel(); }, stop.Token);
+                Check(false, "cancelling stops a dump");
+            }
+            catch (OperationCanceledException) { Check(Engine.Snapshots(Path.Combine(root, "dst-pg")).Count == 1, "cancelling stops a dump, and leaves no archive"); }
+            Thread.Sleep(1500);
+            Check(System.Diagnostics.Process.GetProcessesByName("pg_dump").All(p => others.Contains(p.Id)), "a cancelled dump leaves no pg_dump running");
+        }
+    }
+    finally { Pg("pg_ctl.exe", "-D", data, "-m", "immediate", "-w", "stop"); }
 }
 
 foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
