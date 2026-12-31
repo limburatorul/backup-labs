@@ -37,7 +37,8 @@ public sealed class DbLink
 ///   of backups is left as it is. PostgreSQL: pg_dump, one .sql a database (CREATE DATABASE included), through the tools
 ///   PostgreSQL or pgAdmin install.
 /// A job that writes an archive skips the folder for MySQL and PostgreSQL: their dumps go into the archive as they are read
-/// (Streamed), so a database larger than this PC's free space can still be backed up.
+/// (Streamed), so a database larger than this PC's free space can still be backed up. There a dump is name.sql.zst,
+/// compressed with zstd (Engine.Dump); a restore writes it back as the .sql.
 /// A restore to the original places writes the files back, and then, after asking, puts the databases back on the server.
 static class Databases
 {

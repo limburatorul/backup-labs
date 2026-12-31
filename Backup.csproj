@@ -10,7 +10,7 @@
     <RootNamespace>Backup</RootNamespace>
     <AssemblyName>BackupLabs</AssemblyName>
     <!-- the only place a version is written: build.ps1, the installer and the updater all read it -->
-    <Version>1.17.0</Version>
+    <Version>1.18.0</Version>
     <Product>Backup Labs</Product>
     <Company>Protagonist Labs</Company>
     <ApplicationIcon>app.ico</ApplicationIcon>
@@ -28,5 +28,6 @@
     <!-- SqlClient brings 10.0.15 of this, which has a known vulnerability (GHSA-jhxf-6qff-p2jg): a fixed one instead -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
   </ItemGroup>
 </Project>

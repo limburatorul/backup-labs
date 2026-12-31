@@ -18,6 +18,7 @@
     <Compile Include="..\Databases.cs" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
     <None Include="..\whatsnew.txt;..\Backup.csproj;..\Theme.xaml;..\Light.xaml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

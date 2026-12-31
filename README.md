@@ -34,7 +34,9 @@ Screenshots, a comparison with other backup tools and the full guide: **[protago
 - **Databases: MySQL, MariaDB, SQL Server and PostgreSQL.** "Databases…" connects to a server and lists its databases; the ones you
   tick are backed up with the job, in its format and schedule. In a Zip or Encrypted job, MySQL, MariaDB and PostgreSQL
   dumps go straight into the archive as the server sends them, so a database larger than the PC's free space can be
-  backed up; in a Folders job, in a job that backs up open files, and for SQL Server, they are saved as files before each backup. MySQL and MariaDB:
+  backed up. There a dump is compressed with zstd on up to eight threads and kept as `name.sql.zst` (plain `name.sql`
+  with compression set to None); a restore writes it back as the `.sql`, and by hand it opens in any tool that reads
+  `.zst`, a recent 7-Zip among them. zstd comes from [ZstdSharp](https://github.com/oleg-st/ZstdSharp) (MIT). In a Folders job, in a job that backs up open files, and for SQL Server, they are saved as files before each backup. MySQL and MariaDB:
   one `.sql` a database through `mysqldump` (from MySQL, MariaDB or MySQL Workbench, which must be on the PC), unchanged
   databases stay unchanged files. SQL Server: one `.bak` a database, `BACKUP DATABASE … WITH COPY_ONLY`, so your own
   chain of backups is left alone; a server on this PC writes straight into Backup Labs' folder, one on another computer

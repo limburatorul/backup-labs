@@ -901,6 +901,58 @@ if (system != null)
           "MySQL's and PostgreSQL's dumps go straight into an archive; SQL Server's .bak, and a job of folders, go through the folder");
 }
 
+// ---- a dump in an archive is zstd's; restored, it is the .sql again ----
+{
+    var arc = Path.Combine(root, "dst-zst", "2026-01-01 10.00.00.zip");
+    Directory.CreateDirectory(Path.GetDirectoryName(arc)!);
+    var sql = string.Concat(Enumerable.Range(0, 60000).Select(i => $"INSERT INTO orders VALUES ({i}, 'note {i % 97}');\r\n")); // over a megabyte
+    using (var zip = ZipFile.Open(arc, ZipArchiveMode.Create))
+    {
+        void Put(string name, CompressionLevel level)
+        {
+            using var to = Engine.Zstd(zip.CreateEntry(name, CompressionLevel.NoCompression).Open(), level);
+            to.Write(System.Text.Encoding.UTF8.GetBytes(sql));
+        }
+        Put("C/db/shop.sql.zst", CompressionLevel.Optimal);
+        Put("C/db/small.sql.zst", CompressionLevel.SmallestSize);
+        zip.CreateEntryFromFile(Path.Combine(Databases.FolderFor(Databases.MySql, "db.local:3307"), Databases.Marker), "C/db/" + Databases.Marker);
+        Put("C/mine/notes.sql.zst", CompressionLevel.Fastest); // a file of the user's own with that ending: no note beside it
+    }
+    var into = Path.Combine(root, "from-zst");
+    var unpacked = Engine.Restore(arc, into, null, log.Add, null, default);
+    long packed;
+    using (var zip = ZipFile.OpenRead(arc)) packed = zip.GetEntry("C/db/shop.sql.zst")!.Length;
+    Check(unpacked.Failed == 0 && File.ReadAllText(Path.Combine(into, "C", "db", "shop.sql")) == sql && File.ReadAllText(Path.Combine(into, "C", "db", "small.sql")) == sql
+          && !File.Exists(Path.Combine(into, "C", "db", "shop.sql.zst")) && packed < sql.Length / 4,
+          "a dump compressed with zstd in an archive is restored as the .sql it was");
+    Check(File.Exists(Path.Combine(into, "C", "mine", "notes.sql.zst")) && !File.Exists(Path.Combine(into, "C", "mine", "notes.sql")),
+          "a .sql.zst that isn't a database's dump is restored as it is");
+    var listed = Engine.Find(new[] { arc }, ".sql", null, default).Select(v => v.Rel).ToList();
+    var one = Engine.RestoreFile(new FileVersion(arc, @"C\db\shop.sql", DateTime.Now, packed), Path.Combine(root, "one-zst"), null);
+    Check(listed.SequenceEqual(new[] { @"C\db\shop.sql", @"C\db\small.sql", @"C\mine\notes.sql.zst" }) && one.EndsWith(@"C\db\shop.sql") && File.ReadAllText(one) == sql,
+          "a dump is listed and restored alone under its .sql name");
+    // cut short: nothing of it is left to be put back on a server
+    var cut = Path.Combine(root, "dst-zst", "2026-01-02 10.00.00.zip");
+    using (var zip = ZipFile.Open(cut, ZipArchiveMode.Create))
+    {
+        var whole = new MemoryStream();
+        using (var packer = Engine.Zstd(whole, CompressionLevel.Optimal)) packer.Write(System.Text.Encoding.UTF8.GetBytes(sql));
+        using (var to = zip.CreateEntry("C/db/shop.sql.zst", CompressionLevel.NoCompression).Open()) to.Write(whole.ToArray(), 0, whole.ToArray().Length / 2);
+        zip.CreateEntryFromFile(Path.Combine(Databases.FolderFor(Databases.MySql, "db.local:3307"), Databases.Marker), "C/db/" + Databases.Marker);
+    }
+    var half = Engine.Restore(cut, Path.Combine(root, "from-cut"), null, log.Add, null, default);
+    Check(half.Failed == 1 && !File.Exists(Path.Combine(root, "from-cut", "C", "db", "shop.sql")) && File.Exists(Path.Combine(root, "from-cut", "C", "db", Databases.Marker)),
+          "a dump cut short in the archive fails alone and leaves no half of itself");
+    var damaged = false;
+    try { Engine.RestoreFile(new FileVersion(cut, @"C\db\shop.sql", DateTime.Now, 0), Path.Combine(root, "one-cut"), null); }
+    catch (Exception x) when (x is IOException or InvalidDataException) { damaged = true; } // what the window catches
+    Check(damaged && !File.Exists(Path.Combine(root, "one-cut", "C", "db", "shop.sql")), "a damaged dump restored alone is refused as a damaged file is");
+    var notDump = false;
+    try { Engine.RestoreFile(new FileVersion(arc, @"C\mine\notes.sql", DateTime.Now, 0), Path.Combine(root, "one-cut"), null); }
+    catch (FileNotFoundException) { notDump = true; }
+    Check(notDump, "a .sql.zst of the user's own isn't handed out under a .sql name");
+}
+
 // ---- a database dumped straight into an archive: on a PC with PostgreSQL installed, against a server made for the test ----
 var pgBin = Directory.Exists(@"C:\Program Files\PostgreSQL")
     ? Directory.EnumerateDirectories(@"C:\Program Files\PostgreSQL").Select(d => Path.Combine(d, "bin")).LastOrDefault(b => File.Exists(Path.Combine(b, "..", "share", "postgres.bki"))) : null; // the server too, not only its tools
