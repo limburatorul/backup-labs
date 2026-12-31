@@ -399,6 +399,7 @@
                             <TextBlock Text="{Binding When}" FontFamily="{StaticResource Mono}" FontSize="12.5" HorizontalAlignment="Right"/>
                             <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource Dim}" FontFamily="{StaticResource Mono}" FontSize="12" HorizontalAlignment="Right"/>
                           </StackPanel>
+                          <Image DockPanel.Dock="Left" Source="{Binding Icon}" Width="32" Height="32" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality"/>
                           <StackPanel>
                             <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
                             <TextBlock Text="{Binding Folder}" Foreground="{DynamicResource Dim}" FontSize="12.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Folder}"/>
@@ -463,7 +464,7 @@
                   <RowDefinition Height="Auto"/>
                   <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-                <Grid Margin="12,8,12,2">
+                <Grid Margin="11,8,11,2">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition SharedSizeGroup="When"/>
                     <ColumnDefinition SharedSizeGroup="Took"/>
@@ -473,11 +474,11 @@
                     <ColumnDefinition Width="*"/>
                   </Grid.ColumnDefinitions>
                   <TextBlock Text="STARTED" Style="{StaticResource Eyebrow}" Margin="0"/>
-                  <TextBlock Grid.Column="1" Text="DURATION" Style="{StaticResource Eyebrow}" Margin="24,0,0,0" HorizontalAlignment="Right"/>
-                  <TextBlock Grid.Column="2" Text="FILES" Style="{StaticResource Eyebrow}" Margin="24,0,0,0" HorizontalAlignment="Right"/>
-                  <TextBlock Grid.Column="3" Text="SIZE" Style="{StaticResource Eyebrow}" Margin="24,0,0,0" HorizontalAlignment="Right"
+                  <TextBlock Grid.Column="1" Text="DURATION" Style="{StaticResource Eyebrow}" Margin="24,0,0,0"/>
+                  <TextBlock Grid.Column="2" Text="FILES" Style="{StaticResource Eyebrow}" Margin="24,0,0,0"/>
+                  <TextBlock Grid.Column="3" Text="SIZE" Style="{StaticResource Eyebrow}" Margin="24,0,0,0"
                              ToolTip="What the backed up files hold."/>
-                  <TextBlock Grid.Column="4" Text="SIZE ON DRIVE" Style="{StaticResource Eyebrow}" Margin="24,0,0,0" HorizontalAlignment="Right"
+                  <TextBlock Grid.Column="4" Text="SIZE ON DRIVE" Style="{StaticResource Eyebrow}" Margin="24,0,0,0"
                              ToolTip="What the backup added to the backup drive, and how much of the size that is: the archive, or in a job of folders the new and changed files (unchanged ones take no room)."/>
                   <TextBlock Grid.Column="5" Text="RESULT" Style="{StaticResource Eyebrow}" Margin="24,0,0,0"/>
                 </Grid>
@@ -496,10 +497,10 @@
                           <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{Binding When}" Typography.NumeralAlignment="Tabular"/>
-                        <TextBlock Grid.Column="1" Text="{Binding Took}" Margin="24,0,0,0" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular"/>
-                        <TextBlock Grid.Column="2" Text="{Binding Files}" Margin="24,0,0,0" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular"/>
-                        <TextBlock Grid.Column="3" Text="{Binding Read}" Margin="24,0,0,0" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular"/>
-                        <TextBlock Grid.Column="4" Text="{Binding Written}" Margin="24,0,0,0" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Took}" Margin="24,0,0,0" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Grid.Column="2" Text="{Binding Files}" Margin="24,0,0,0" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Grid.Column="3" Text="{Binding Read}" Margin="24,0,0,0" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Grid.Column="4" Text="{Binding Written}" Margin="24,0,0,0" Typography.NumeralAlignment="Tabular"/>
                         <TextBlock Grid.Column="5" Text="{Binding Result}" Margin="24,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Result}">
                           <TextBlock.Style>
                             <Style TargetType="TextBlock">

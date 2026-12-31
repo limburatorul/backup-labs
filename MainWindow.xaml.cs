@@ -1190,9 +1190,43 @@ public partial class MainWindow : Window
         public string Folder => Dir ? "Folder" : System.IO.Path.GetDirectoryName(V.OriginalPath) ?? "";
         public string When => Dir ? "" : Times.Show(V.Modified);
         public string Detail => Dir ? "" : $"{Size(V.Size)} · backup of {When(V.Snapshot, Times.Day)}";
+        public ImageSource? Icon => TypeIcon(Dir ? null : System.IO.Path.GetExtension(V.Name));
         // what a screen reader says for the row
         public override string ToString() => Dir ? $"{Name}, folder" : $"{Name}, in {Folder}, changed {When}, {Detail}";
     }
+
+    static readonly Dictionary<string, ImageSource?> typeIcons = new(StringComparer.OrdinalIgnoreCase);
+
+    /// The icon Explorer shows for a file type, or for a folder (null), as this PC's apps registered it. Asked for by the
+    /// extension alone: the file itself is in a backup, maybe inside an archive.
+    static ImageSource? TypeIcon(string? extension)
+    {
+        const uint Directory = 0x10, Normal = 0x80, Icon = 0x100 /* the large one */, ByAttributes = 0x10;
+        var key = extension ?? "\\";
+        if (typeIcons.TryGetValue(key, out var known)) return known;
+        var info = new ShellFileInfo();
+        ImageSource? image = null;
+        if (SHGetFileInfo("file" + extension, extension == null ? Directory : Normal, ref info, (uint)Marshal.SizeOf<ShellFileInfo>(), Icon | ByAttributes) != 0 && info.Icon != 0)
+        {
+            image = Imaging.CreateBitmapSourceFromHIcon(info.Icon, Int32Rect.Empty, null);
+            image.Freeze();
+            DestroyIcon(info.Icon);
+        }
+        return typeIcons[key] = image;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct ShellFileInfo
+    {
+        public nint Icon;
+        public int Index;
+        public uint Attributes;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)] public string Type;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern nint SHGetFileInfo(string path, uint attributes, ref ShellFileInfo info, uint size, uint flags);
+    [DllImport("user32.dll")] static extern bool DestroyIcon(nint icon);
 
     // A backup opened from Explorer, shown alone in the Restore panel wherever it is; null: the job's backups.
     // `opener` is the job whose destination holds it, if any: only then are the original places offered,

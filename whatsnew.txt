@@ -2,6 +2,10 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.18.1 | 2026-12-31 | File icons when you look through a backup
+- Files and folders in a backup now show the icons File Explorer uses on your PC, both when you browse and when you search. The icon goes by the file's type, so programs (.exe) show the general one.
+- In History, every column and its header are now aligned to the left. Before, the number columns were aligned to the right.
+
 ## 1.18.0 | 2026-12-31 | Smaller database backups, and a backup opened from History
 In a Zip or an Encrypted job, the dump of a MySQL, MariaDB or PostgreSQL database is now compressed with zstd on several processor threads, and the job chooses how hard. Files are compressed as before.
 **Databases**
