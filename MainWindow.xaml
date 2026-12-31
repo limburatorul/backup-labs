@@ -348,7 +348,7 @@
               <TextBlock Text="BACKUPS, NEWEST FIRST" Style="{StaticResource Eyebrow}"/>
               <Border Grid.Row="1" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="10" Padding="6">
                 <Grid>
-                  <ListBox x:Name="SnapshotList" Background="Transparent" BorderThickness="0" SelectionMode="Single"
+                  <ListBox x:Name="SnapshotList" AlternationCount="2" Background="Transparent" BorderThickness="0" SelectionMode="Single"
                            ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Backups"
                            SelectionChanged="RestoreSelection_Changed">
                     <ListBox.ItemTemplate>
@@ -383,35 +383,47 @@
               <!-- one backup opened: the folder shown, and the way out of it -->
               <DockPanel x:Name="BrowseRow" Grid.Row="2" Margin="0,0,0,12" Visibility="Collapsed">
                 <Button x:Name="UpButton" DockPanel.Dock="Left" Content="Up" Margin="0,0,12,0" Click="Up_Click"/>
-                <TextBlock x:Name="BrowsePath" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.Name="Folder shown"
-                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                <TextBlock x:Name="BrowsePath" VerticalAlignment="Center" TextWrapping="Wrap"/>
               </DockPanel>
-              <Border Grid.Row="3" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="10" Padding="6">
-                <Grid>
-                  <ListBox x:Name="VersionList" Background="Transparent" BorderThickness="0" SelectionMode="Single"
-                           ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Files and folders"
-                           VirtualizingPanel.IsVirtualizing="True" SelectionChanged="RestoreSelection_Changed"
-                           MouseDoubleClick="VersionList_Open" KeyDown="VersionList_KeyDown">
-                    <ListBox.ItemTemplate>
-                      <DataTemplate>
-                        <DockPanel>
-                          <StackPanel DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding When}" FontFamily="{StaticResource Mono}" FontSize="12.5" HorizontalAlignment="Right"/>
-                            <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource Dim}" FontFamily="{StaticResource Mono}" FontSize="12" HorizontalAlignment="Right"/>
-                          </StackPanel>
-                          <Image DockPanel.Dock="Left" Source="{Binding Icon}" Width="32" Height="32" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality"/>
-                          <StackPanel>
-                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Text="{Binding Folder}" Foreground="{DynamicResource Dim}" FontSize="12.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Folder}"/>
-                          </StackPanel>
-                        </DockPanel>
-                      </DataTemplate>
-                    </ListBox.ItemTemplate>
-                  </ListBox>
-                  <TextBlock x:Name="SearchHint" Text="Every version of a file across all backups of this job."
-                             Foreground="{DynamicResource Dimmer}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
-                </Grid>
-              </Border>
+              <Grid Grid.Row="3">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition x:Name="TreeColumn" Width="0"/>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*" MinWidth="300"/>
+                </Grid.ColumnDefinitions>
+                <!-- one backup opened: its folders as a tree, beside what the chosen one holds -->
+                <Border x:Name="TreePanel" Visibility="Collapsed" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="10" Padding="6">
+                  <TreeView x:Name="FolderTree" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                            AutomationProperties.Name="Folders of this backup" SelectedItemChanged="FolderTree_Selected" TreeViewItem.Expanded="FolderTree_Expanded"/>
+                </Border>
+                <GridSplitter x:Name="TreeSplitter" Grid.Column="1" Width="12" Visibility="Collapsed" HorizontalAlignment="Center" Background="Transparent" Focusable="False"/>
+                <Border Grid.Column="2" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="10" Padding="6">
+                  <Grid>
+                    <ListBox x:Name="VersionList" AlternationCount="2" Background="Transparent" BorderThickness="0" SelectionMode="Single"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Files and folders"
+                             VirtualizingPanel.IsVirtualizing="True" SelectionChanged="RestoreSelection_Changed"
+                             MouseDoubleClick="VersionList_Open" KeyDown="VersionList_KeyDown">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate>
+                          <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center">
+                              <TextBlock Text="{Binding When}" FontFamily="{StaticResource Mono}" FontSize="12.5" HorizontalAlignment="Right"/>
+                              <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource Dim}" FontFamily="{StaticResource Mono}" FontSize="12" HorizontalAlignment="Right"/>
+                            </StackPanel>
+                            <Image DockPanel.Dock="Left" Source="{Binding Icon}" Width="32" Height="32" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            <StackPanel>
+                              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                              <TextBlock Text="{Binding Folder}" Foreground="{DynamicResource Dim}" FontSize="12.5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Folder}"/>
+                            </StackPanel>
+                          </DockPanel>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock x:Name="SearchHint" Text="Every version of a file across all backups of this job."
+                               Foreground="{DynamicResource Dimmer}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                  </Grid>
+                </Border>
+              </Grid>
             </Grid>
 
             <StackPanel Grid.Row="2" Margin="0,20,0,0">
@@ -474,15 +486,15 @@
                     <ColumnDefinition Width="*"/>
                   </Grid.ColumnDefinitions>
                   <TextBlock Text="STARTED" Style="{StaticResource Eyebrow}" Margin="0"/>
-                  <TextBlock Grid.Column="1" Text="DURATION" Style="{StaticResource Eyebrow}" Margin="24,0,0,0"/>
-                  <TextBlock Grid.Column="2" Text="FILES" Style="{StaticResource Eyebrow}" Margin="24,0,0,0"/>
-                  <TextBlock Grid.Column="3" Text="SIZE" Style="{StaticResource Eyebrow}" Margin="24,0,0,0"
+                  <TextBlock Grid.Column="1" Text="DURATION" Style="{StaticResource Eyebrow}" Margin="32,0,0,0"/>
+                  <TextBlock Grid.Column="2" Text="FILES" Style="{StaticResource Eyebrow}" Margin="32,0,0,0"/>
+                  <TextBlock Grid.Column="3" Text="SIZE" Style="{StaticResource Eyebrow}" Margin="32,0,0,0"
                              ToolTip="What the backed up files hold."/>
-                  <TextBlock Grid.Column="4" Text="SIZE ON DRIVE" Style="{StaticResource Eyebrow}" Margin="24,0,0,0"
+                  <TextBlock Grid.Column="4" Text="SIZE ON DRIVE" Style="{StaticResource Eyebrow}" Margin="32,0,0,0"
                              ToolTip="What the backup added to the backup drive, and how much of the size that is: the archive, or in a job of folders the new and changed files (unchanged ones take no room)."/>
-                  <TextBlock Grid.Column="5" Text="RESULT" Style="{StaticResource Eyebrow}" Margin="24,0,0,0"/>
+                  <TextBlock Grid.Column="5" Text="RESULT" Style="{StaticResource Eyebrow}" Margin="32,0,0,0"/>
                 </Grid>
-                <ListBox x:Name="HistoryList" Grid.Row="1" Background="Transparent" BorderThickness="0" SelectionMode="Single"
+                <ListBox x:Name="HistoryList" AlternationCount="2" Grid.Row="1" Background="Transparent" BorderThickness="0" SelectionMode="Single"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Runs of this job, newest first"
                          SelectionChanged="HistorySelection_Changed" MouseDoubleClick="HistoryList_DoubleClick" KeyDown="HistoryList_KeyDown">
                   <ListBox.ItemTemplate>
@@ -497,11 +509,11 @@
                           <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{Binding When}" Typography.NumeralAlignment="Tabular"/>
-                        <TextBlock Grid.Column="1" Text="{Binding Took}" Margin="24,0,0,0" Typography.NumeralAlignment="Tabular"/>
-                        <TextBlock Grid.Column="2" Text="{Binding Files}" Margin="24,0,0,0" Typography.NumeralAlignment="Tabular"/>
-                        <TextBlock Grid.Column="3" Text="{Binding Read}" Margin="24,0,0,0" Typography.NumeralAlignment="Tabular"/>
-                        <TextBlock Grid.Column="4" Text="{Binding Written}" Margin="24,0,0,0" Typography.NumeralAlignment="Tabular"/>
-                        <TextBlock Grid.Column="5" Text="{Binding Result}" Margin="24,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Result}">
+                        <TextBlock Grid.Column="1" Text="{Binding Took}" Margin="32,0,0,0" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Grid.Column="2" Text="{Binding Files}" Margin="32,0,0,0" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Grid.Column="3" Text="{Binding Read}" Margin="32,0,0,0" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Grid.Column="4" Text="{Binding Written}" Margin="32,0,0,0" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Grid.Column="5" Text="{Binding Result}" Margin="32,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Result}">
                           <TextBlock.Style>
                             <Style TargetType="TextBlock">
                               <Setter Property="Foreground" Value="{DynamicResource Dim}"/>

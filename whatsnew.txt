@@ -2,6 +2,14 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.19.0 | 2027-01-01 | A folder tree for looking through a backup
+- A backup opened from History now has its folders in a tree on the left, like File Explorer. Click a folder to see what it holds. The arrow opens the folders inside it, and shows only where there are some.
+- Each part of the folder path above the list is a link to that folder.
+- Drag the space between the tree and the list to make either one wider.
+- Every other row is shaded in History, in the list of files and in the list of backups.
+- History's columns have more space between them.
+- With one backup open, the files no longer repeat which backup they are from.
+
 ## 1.18.1 | 2026-12-31 | File icons when you look through a backup
 - Files and folders in a backup now show the icons File Explorer uses on your PC, both when you browse and when you search. The icon goes by the file's type, so programs (.exe) show the general one.
 - In History, every column and its header are now aligned to the left. Before, the number columns were aligned to the right.

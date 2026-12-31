@@ -29,6 +29,7 @@
   <SolidColorBrush x:Key="MenuHover" Color="#E3E8EF"/>
   <SolidColorBrush x:Key="Shine" Color="#000000"/>
   <SolidColorBrush x:Key="RowHover" Color="#0F000000"/>
+  <SolidColorBrush x:Key="RowAlt" Color="#0D000000"/>
   <SolidColorBrush x:Key="Rail" Color="#1F000000"/>
   <SolidColorBrush x:Key="Thumb" Color="#40000000"/>
   <SolidColorBrush x:Key="ThumbHover" Color="#66000000"/>

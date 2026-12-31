@@ -311,6 +311,7 @@ Check(Engine.RelPath(@"D:\") == "D" && Engine.RelPath(@"\\nas\share\x") == @"UNC
               && here.Select(x => (x.V.Name, x.Dir)).SequenceEqual(new[] { ("docs", true), ("docs2", true), ("pics", true), ("top.txt", false) })
               && here[3].V.Size == 1 && here[0].V.Rel == brel + @"\docs",
               $"{kind} is listed one folder at a time, folders first");
+        Check(top[0].Sub && here.Select(x => x.Sub).SequenceEqual(new[] { true, false, false, false }), $"{kind} tells the folders that have folders of their own");
         var one = Path.Combine(root, "one-folder-" + kind.Length);
         var part = Engine.Restore(run.Snapshot, one, null, log.Add, null, default, brel + @"\docs");
         Check(part.Copied == 2 && part.Failed == 0 && File.Exists(Path.Combine(one, brel, "docs", "old", "b.txt"))

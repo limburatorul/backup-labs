@@ -1183,13 +1183,14 @@ public partial class MainWindow : Window
     static string When(string snapshot, Func<DateTime, string> show) =>
         Engine.IsStamp(Path.GetFileNameWithoutExtension(snapshot)) ? show(Engine.Date(snapshot)) : Path.GetFileName(snapshot);
 
-    // A file of a backup, or with Dir one of its folders (only where one backup is walked through).
-    public sealed record VersionItem(FileVersion V, bool Dir = false)
+    // A file of a backup, or with Dir one of its folders (only where one backup is walked through). Alone: one backup is
+    // shown, so the file doesn't say which one it is from.
+    public sealed record VersionItem(FileVersion V, bool Dir = false, bool Alone = false)
     {
         public string Name => Dir && !V.Rel.Contains('\\') ? V.OriginalPath : V.Name; // a drive, at the top of a backup, reads C:\
         public string Folder => Dir ? "Folder" : System.IO.Path.GetDirectoryName(V.OriginalPath) ?? "";
         public string When => Dir ? "" : Times.Show(V.Modified);
-        public string Detail => Dir ? "" : $"{Size(V.Size)} · backup of {When(V.Snapshot, Times.Day)}";
+        public string Detail => Dir ? "" : Size(V.Size) + (Alone ? "" : $" · backup of {When(V.Snapshot, Times.Day)}");
         public ImageSource? Icon => TypeIcon(Dir ? null : System.IO.Path.GetExtension(V.Name));
         // what a screen reader says for the row
         public override string ToString() => Dir ? $"{Name}, folder" : $"{Name}, in {Folder}, changed {When}, {Detail}";
@@ -1272,6 +1273,10 @@ public partial class MainWindow : Window
         VersionList.ItemsSource = null;
         at = ""; searched = false; // another backup's folder means nothing in this one
         fromHistory = false;
+        browsing++;
+        FolderTree.Items.Clear();
+        TreePanel.Visibility = TreeSplitter.Visibility = opened == null ? Visibility.Collapsed : Visibility.Visible;
+        TreeColumn.Width = new GridLength(opened == null ? 0 : 230);
         BrowseRow.Visibility = Visibility.Collapsed;
         FileTab.Content = opened == null ? "Find a file" : "Files and folders";
         SearchHint.Text = opened == null ? "Every version of a file across all backups of this job." : "Every file in this backup whose name contains this.";
@@ -1327,14 +1332,14 @@ public partial class MainWindow : Window
         if (query == "") { if (opened != null) await Browse(at); return; } // nothing asked for: the folders again
         SearchButton.IsEnabled = false;
         RestoreStatus.Text = "Searching…";
-        var shown = SnapshotList.ItemsSource; // ShowSnapshots sets a new list each time
+        var asked = ++browsing;
         try
         {
             var snapshots = Shown();
             var password = RestorePassword();
             var found = await Task.Run(() => Engine.Find(snapshots, query, password, CancellationToken.None));
-            if (SnapshotList.ItemsSource != shown) { SearchButton.IsEnabled = true; return; } // another backup or job is shown by now: these aren't its files
-            VersionList.ItemsSource = found.Take(2000).Select(v => new VersionItem(v)).ToList();
+            if (asked != browsing) { SearchButton.IsEnabled = true; return; } // another backup, job or folder is shown by now
+            VersionList.ItemsSource = found.Take(2000).Select(v => new VersionItem(v, Alone: opened != null)).ToList();
             SearchHint.Visibility = found.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             SearchHint.Text = opened == null ? "Nothing by that name in any backup of this job." : "Nothing by that name in this backup.";
             var files = found.Select(v => v.Rel.ToLowerInvariant()).Distinct().Count();
@@ -1343,6 +1348,7 @@ public partial class MainWindow : Window
             if (opened != null)
             {
                 searched = true;
+                ShowInTree("");
                 BrowsePath.Text = $"Files whose name contains “{query}”";
                 UpButton.Content = "Back to folders";
                 UpButton.IsEnabled = true;
@@ -1351,7 +1357,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Security.Cryptography.CryptographicException)
         {
-            if (SnapshotList.ItemsSource == shown) RestoreStatus.Text = ex.Message;
+            if (asked == browsing) RestoreStatus.Text = ex.Message;
         }
         SearchButton.IsEnabled = true;
     }
@@ -1360,22 +1366,27 @@ public partial class MainWindow : Window
 
     string at = "";   // the folder shown, as the backup names it (C\Users\me); "" is its top
     bool searched;    // the list holds a search's results, not a folder
+    int browsing;     // counts what was asked for: an answer that comes after a newer question is dropped
 
     async Task Browse(string folder)
     {
         var file = opened!;
         var password = RestorePassword();
+        var asked = ++browsing;
         RestoreStatus.Text = "Reading…";
         try
         {
             var list = await Task.Run(() => Engine.List(file, folder, password));
-            if (opened != file) return; // another backup was opened meanwhile
+            if (asked != browsing) return;
             at = folder;
             searched = false;
-            VersionList.ItemsSource = list.Select(x => new VersionItem(x.V, x.Dir)).ToList();
+            VersionList.ItemsSource = list.Select(x => new VersionItem(x.V, x.Dir, true)).ToList();
             SearchHint.Text = "This folder is empty.";
             SearchHint.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            BrowsePath.Text = folder == "" ? "This backup" : Engine.Original(folder);
+            ShowPath(folder);
+            if (folder == "" && FolderTree.Items.Count == 0) Fill(FolderTree, list);
+            else if (NodeOf(folder) is { } node && Unread(node)) Fill(node, list);
+            ShowInTree(folder);
             UpButton.Content = "Up";
             UpButton.IsEnabled = folder != "";
             BrowseRow.Visibility = Visibility.Visible;
@@ -1385,7 +1396,87 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Security.Cryptography.CryptographicException)
         {
+            if (asked != browsing) return;
             RestoreStatus.Text = ex.Message; // a wrong password among them: typed again, Enter reads the folder again
+            ShowInTree(searched ? "" : at);
+        }
+    }
+
+    // The way to the folder shown, each part of it a link to that folder.
+    void ShowPath(string folder)
+    {
+        BrowsePath.Inlines.Clear();
+        var parts = folder.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i <= parts.Length; i++)
+        {
+            var rel = string.Join('\\', parts[..i]);
+            var name = i == 0 ? "This backup" : PartName(rel);
+            if (i > 0) BrowsePath.Inlines.Add(new Run("  ›  "));
+            if (i == parts.Length) { BrowsePath.Inlines.Add(new Run(name)); break; }
+            var link = new Hyperlink(new Run(name)) { Style = (Style)FindResource("Quiet") };
+            link.Click += (_, _) => { VersionList.Focus(); _ = Browse(rel); }; // the link goes with the old path: the keyboard stays in the list
+            BrowsePath.Inlines.Add(link);
+        }
+    }
+
+    // ---- the folder tree: a node's Tag is its folder as the backup names it; one not read yet holds a null in place of its folders ----
+
+    string PartName(string rel) => new VersionItem(new FileVersion(opened!, rel, default, 0), true).Name;
+
+    static bool Unread(TreeViewItem node) => node.Items.Count == 1 && node.Items[0] is not TreeViewItem;
+
+    void Fill(ItemsControl node, List<(FileVersion V, bool Dir, bool Sub)> list)
+    {
+        node.Items.Clear();
+        foreach (var x in list.Where(x => x.Dir))
+        {
+            var name = PartName(x.V.Rel);
+            var row = new DockPanel { ToolTip = name };
+            row.Children.Add(new Image { Source = TypeIcon(null), Width = 18, Height = 18, Margin = new Thickness(0, 0, 7, 0) });
+            row.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
+            var child = new TreeViewItem { Header = row, Tag = x.V.Rel };
+            AutomationProperties.SetName(child, name);
+            if (x.Sub) child.Items.Add(null);
+            node.Items.Add(child);
+        }
+    }
+
+    // the node of a folder, if the tree has read that far
+    TreeViewItem? NodeOf(string folder) => folder == "" ? null
+        : (Path.GetDirectoryName(folder) is { Length: > 0 } up ? NodeOf(up) : (ItemsControl)FolderTree)?.Items.OfType<TreeViewItem>()
+            .FirstOrDefault(n => string.Equals((string)n.Tag, folder, StringComparison.OrdinalIgnoreCase));
+
+    // chooses the folder in the tree, with the way to it unfolded; "" chooses none
+    void ShowInTree(string folder)
+    {
+        if (NodeOf(folder) is not { } node)
+        {
+            if (FolderTree.SelectedItem is TreeViewItem was) was.IsSelected = false;
+            return;
+        }
+        for (var up = node.Parent as TreeViewItem; up != null; up = up.Parent as TreeViewItem) up.IsExpanded = true;
+        node.IsSelected = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ((FrameworkElement)node.Header).BringIntoView());
+    }
+
+    void FolderTree_Selected(object sender, RoutedPropertyChangedEventArgs<object> e)
+    {
+        if (e.NewValue is TreeViewItem { Tag: string folder } && (searched || folder != at)) _ = Browse(folder);
+    }
+
+    async void FolderTree_Expanded(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is not TreeViewItem node || !Unread(node)) return;
+        var (file, folder, password) = (opened!, (string)node.Tag, RestorePassword());
+        try
+        {
+            var list = await Task.Run(() => Engine.List(file, folder, password));
+            if (Unread(node)) Fill(node, list);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Security.Cryptography.CryptographicException)
+        {
+            node.IsExpanded = false;
+            RestoreStatus.Text = ex.Message;
         }
     }
 

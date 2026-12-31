@@ -548,30 +548,32 @@ public static class Engine
     }
 
     /// What one folder of a backup holds, folders first: `folder` as the backup names it (C\Users\me), "" for its top.
-    /// A folder comes with no time and no size.
+    /// A folder comes with no time and no size; Sub says that it has folders of its own.
     // ponytail: an archive is read through for each folder shown; keep its list of names if a huge one opens slowly.
-    public static List<(FileVersion V, bool Dir)> List(string snapshot, string folder, string? password)
+    public static List<(FileVersion V, bool Dir, bool Sub)> List(string snapshot, string folder, string? password)
     {
-        var found = new List<(FileVersion V, bool Dir)>();
+        var found = new List<(FileVersion V, bool Dir, bool Sub)>();
         if (IsArchive(snapshot))
         {
             var prefix = folder == "" ? "" : folder.Replace('\\', '/') + "/";
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var folders = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             using var zip = OpenArchive(snapshot, password);
             foreach (var e in zip.Entries)
             {
                 if (e.FullName.Length == prefix.Length || !e.FullName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
                 var slash = e.FullName.IndexOf('/', prefix.Length);
                 if (slash < 0) // a dump under the name it is restored to, as Find lists it
-                    found.Add((new FileVersion(snapshot, (IsDump(zip, e) ? e.FullName[..^4] : e.FullName).Replace('/', '\\'), e.LastWriteTime.DateTime, e.Length), false));
-                else if (seen.Add(e.FullName[..slash]))
-                    found.Add((new FileVersion(snapshot, e.FullName[..slash].Replace('/', '\\'), default, 0), true));
+                    found.Add((new FileVersion(snapshot, (IsDump(zip, e) ? e.FullName[..^4] : e.FullName).Replace('/', '\\'), e.LastWriteTime.DateTime, e.Length), false, false));
+                else if (e.FullName.IndexOf('/', slash + 1) >= 0) folders[e.FullName[..slash]] = true;
+                else folders.TryAdd(e.FullName[..slash], false);
             }
+            found.AddRange(folders.Select(f => (new FileVersion(snapshot, f.Key.Replace('/', '\\'), default, 0), true, f.Value)));
         }
         else
             foreach (var e in new DirectoryInfo(Path.Combine(snapshot, folder)).EnumerateFileSystemInfos())
-                found.Add(e is FileInfo f ? (new FileVersion(snapshot, Path.Combine(folder, f.Name), f.LastWriteTime, f.Length), false)
-                                          : (new FileVersion(snapshot, Path.Combine(folder, e.Name), default, 0), true));
+                found.Add(e is FileInfo f ? (new FileVersion(snapshot, Path.Combine(folder, f.Name), f.LastWriteTime, f.Length), false, false)
+                                          : (new FileVersion(snapshot, Path.Combine(folder, e.Name), default, 0), true,
+                                             Directory.EnumerateDirectories(e.FullName, "*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = true }).Any()));
         return found.OrderByDescending(x => x.Dir).ThenBy(x => x.V.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
