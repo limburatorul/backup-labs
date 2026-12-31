@@ -306,6 +306,7 @@ public partial class MainWindow : Window
                 Refresh();
                 SnapshotList.Items.Refresh();
                 VersionList.Items.Refresh();
+                HistoryList.Items.Refresh();
             };
             FormatsButton.ContextMenu.Items.Add(item);
         }
@@ -1022,10 +1023,12 @@ public partial class MainWindow : Window
             Store.Log($"{j.Name}: Stash's backup folder is now {j.Sources[0]} (was {(before == "" ? "nothing" : before)})");
         }
         j.StartedAt = DateTime.Now;
+        var began = Stopwatch.GetTimestamp(); // the history's "took": not the clock's, which a time change moves
         Drives.Present(j); // follow a USB drive to its current letter
         var progress = StartJob(j, false, $"{j.Name}: backup started ({j.Format.ToLowerInvariant()})");
         var token = cts!.Token;
         if (j == job) note = null;
+        var (files, read, written, problem) = (0, 0L, 0L, (string?)null); // for the history; no problem named: the run didn't finish
         try
         {
             await NetLabs.Refresh(j.Sources, app.Homes);
@@ -1040,15 +1043,17 @@ public partial class MainWindow : Window
             j.LastRun = DateTime.Now;
             j.DestVolume = Drives.Volume(j.Destination);
             j.LastBackup = Path.GetFileName(r.Snapshot);
+            (files, read, written) = (r.Copied + r.Linked, r.BytesCopied + r.BytesLinked, o.Zip == null ? r.BytesCopied : new FileInfo(r.Snapshot).Length);
             j.LastResult = o.Zip == null
                 ? $"{r.Copied:N0} copied ({Size(r.BytesCopied)}), {r.Linked:N0} unchanged"
-                : $"{r.Copied:N0} files archived ({Size(r.BytesCopied)} → {Size(new FileInfo(r.Snapshot).Length)})";
+                : $"{r.Copied:N0} files archived ({Size(r.BytesCopied)} → {Size(written)})";
             if (r.Failed > 0)
             {
                 j.LastResult += $", {r.Failed:N0} skipped (see Log)";
                 Alert.Post($"{j.Name} finished with problems", $"{r.Failed:N0} items were skipped. Open the log for details.");
             }
             Store.Log($"{j.Name}: backup done: {Path.GetFileName(r.Snapshot)}: {j.LastResult}");
+            problem = r.Failed > 0 ? $"{r.Failed:N0} skipped" : "";
         }
         catch (OperationCanceledException)
         {
@@ -1077,8 +1082,10 @@ public partial class MainWindow : Window
                 + (!Overdue(j) ? "" : j.ToldMissing ? " Trying again when the drive is back." : " Retrying in 30 minutes."));
         }
         j.LastAttempt = DateTime.Now;
+        j.Ran(new RunEntry(j.StartedAt, (int)Stopwatch.GetElapsedTime(began).TotalSeconds, files, read, written, problem ?? j.LastResult));
         Save();
         EndJob();
+        if (j == job && HistoryPanel.Visibility == Visibility.Visible) ShowHistory();
         Pump(); // another job may have come due meanwhile
     }
 
@@ -1231,6 +1238,7 @@ public partial class MainWindow : Window
 
     void ShowRestore(bool on)
     {
+        HistoryPanel.Visibility = Visibility.Collapsed;
         RestorePanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         if (!cloning) ClonePanel.Visibility = Visibility.Collapsed; // a running clone keeps its panel
         MainView.Visibility = on || cloning ? Visibility.Hidden : Visibility.Visible;
@@ -1292,6 +1300,39 @@ public partial class MainWindow : Window
     }
 
     void RestoreBack_Click(object sender, RoutedEventArgs e) => ShowRestore(false);
+
+    // ---- history: what each run of the job took and made ----
+
+    public sealed record HistoryRow(RunEntry Run)
+    {
+        public string When => Times.Show(Run.Started);
+        public string Took => Times.Span(Run.Seconds);
+        public bool Failed => Run.Problem.StartsWith("Failed");
+        bool Unfinished => Failed || Run.Problem == "Cancelled"; // no backup was made: nothing to count
+        public string Files => Unfinished ? "" : $"{Run.Files:N0}";
+        public string Read => Unfinished ? "" : Size(Run.Read);
+        public string Written => Unfinished ? "" : Size(Run.Written) + (Run.Read == 0 ? "" : $" · {100.0 * Run.Written / Run.Read:0}%");
+        public string Result => Run.Problem == "" ? "Successful" : Run.Problem;
+        // what a screen reader says for the row
+        public override string ToString() => $"{When}, took {Took}, {Result}" + (Read == "" ? "" : $", {Files} file{(Run.Files == 1 ? "" : "s")}, {Read}, {Written} on the drive");
+    }
+
+    void History_Click(object sender, RoutedEventArgs e)
+    {
+        ShowRestore(false);
+        ShowHistory();
+        HistoryPanel.Visibility = Visibility.Visible;
+        MainView.Visibility = Visibility.Hidden;
+    }
+
+    void ShowHistory()
+    {
+        var done = job.History.Where(r => r.Problem != "Cancelled" && !r.Problem.StartsWith("Failed")).ToList();
+        HistorySub.Text = job.Name + (job.History.Count == 0 ? "" : $"  ·  {job.History.Count:N0} run{(job.History.Count == 1 ? "" : "s")}, {done.Count:N0} finished")
+            + (done.Count == 0 ? "" : $"  ·  {Times.Span((int)done.Average(r => r.Seconds))} on average");
+        HistoryList.ItemsSource = job.History.AsEnumerable().Reverse().Select(r => new HistoryRow(r)).ToList();
+        NoHistory.Visibility = job.History.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     async void RestoreStart_Click(object sender, RoutedEventArgs e)
     {

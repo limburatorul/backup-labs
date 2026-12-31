@@ -22,7 +22,8 @@ public sealed record RunOptions(IReadOnlyList<string> Sources, string Destinatio
     public IReadOnlyList<DbLink> Databases { get; init; } = Array.Empty<DbLink>(); // with Zip: their dumps go straight into the archive
 }
 
-public sealed record RunResult(string Snapshot, int Copied, int Linked, int Failed, long BytesCopied);
+/// BytesLinked: what the unchanged files of a backup in folders hold; they are links to the previous backup and take no room.
+public sealed record RunResult(string Snapshot, int Copied, int Linked, int Failed, long BytesCopied, long BytesLinked = 0);
 
 public sealed record FileVersion(string Snapshot, string Rel, DateTime Modified, long Size)
 {
@@ -43,7 +44,7 @@ public static class Engine
     sealed class Stats
     {
         public int Copied, Linked, Failed;
-        public long Bytes, Done, Total;
+        public long Bytes, Unchanged, Done, Total;
         public bool LinkWarned;
         public bool ListCopies;                   // log each file copied: the new and changed ones, after a first backup
         public IReadOnlyList<string> Exclude = Array.Empty<string>();
@@ -145,7 +146,7 @@ public static class Engine
         // eventually delete every good copy of that folder.
         if (present.Count == sources.Count) Prune(dest, o, log, progress, ct);
         else log("Old backups kept because a folder was missing.");
-        return new RunResult(final, st.Copied, st.Linked, st.Failed, st.Bytes);
+        return new RunResult(final, st.Copied, st.Linked, st.Failed, st.Bytes, st.Unchanged);
     }
 
     // dst is a folder path, or the entry prefix inside `zip` when archiving. `orig` is src's real path
@@ -186,7 +187,7 @@ public static class Engine
         try
         {
             if (zip != null) { zip.CreateEntryFromFile(f.FullName, to, level); st.Copied++; st.Bytes += f.Length; }
-            else if (from != null && Same(f, from) && Link(to, from, st, log)) st.Linked++;
+            else if (from != null && Same(f, from) && Link(to, from, st, log)) { st.Linked++; st.Unchanged += f.Length; }
             else
             {
                 f.CopyTo(to); FlushToDisk(to); st.Copied++; st.Bytes += f.Length;

@@ -2,6 +2,18 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.17.0 | 2026-12-31 | A history of every job's runs
+Each job now keeps a history of its runs: when each one started, how long it took, how much the files held and how much room the backup takes on the drive.
+**History**
+- **A History button**, beside Log, opens the list for the selected job, newest run first.
+- For a Zip or Encrypted job, "On the drive" is the size of the archive and its share of the files' size. For example, 134.1 MB of files in a 52.3 MB archive shows as 39%.
+- For a job in the Folders format it counts only the new and changed files. The unchanged ones are links to the previous backup and take no room.
+- Runs that were cancelled or that failed are listed too, with the reason. A failure that repeats while the job is tried again shows once, at its latest try.
+- Above the list: how many runs there are, how many finished, and the average time of the finished ones.
+**Good to know**
+- The history starts with this version. Backups made before it are not listed.
+- The last 300 runs of each job are kept.
+
 ## 1.16.0 | 2026-12-31 | Databases go straight into the archive
 A job that writes a Zip or an Encrypted archive no longer saves a MySQL, MariaDB or PostgreSQL database on this PC first. The dump goes into the archive as the server sends it, so a database larger than the PC's free space can be backed up.
 - **Nothing of the database is written to this PC's drive.** Before, each database was saved in Backup Labs' data folder and then archived. That took the database's whole size in free space, and twice that while a new dump replaced the old one.

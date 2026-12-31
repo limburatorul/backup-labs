@@ -11,6 +11,11 @@ using System.Text.Json.Serialization;
 
 namespace Backup;
 
+/// One run of a job, as its history keeps it. Read is what the backed up files hold, Written what the backup added to
+/// the drive: the archive, or in a job of folders the new and changed files (the unchanged ones are links). Problem is
+/// "" for a good run, else "3 skipped", "Cancelled" or "Failed: why"; a run that didn't finish has no files and sizes.
+public sealed record RunEntry(DateTime Started, int Seconds, int Files, long Read, long Written, string Problem);
+
 public sealed class Job
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -35,6 +40,16 @@ public sealed class Job
     public DateTime? LastAttempt { get; set; }        // the end of the last run, failed ones too; LastRun (the schedule's) moves only on success
     public string LastResult { get; set; } = "";
     public string LastBackup { get; set; } = "";      // the file or folder name of the last good one: tells the drive when its volume id changed
+    public List<RunEntry> History { get; set; } = new(); // oldest first, the last HistoryKept runs
+    public const int HistoryKept = 300;               // a daily job's ten months; the settings file holds them, so not more
+
+    public void Ran(RunEntry run)
+    {
+        // a job that keeps failing is tried again every half hour: the same failure takes the last one's place, or it would push the good runs out
+        if (run.Problem.StartsWith("Failed") && History.Count > 0 && History[^1].Problem == run.Problem) History[^1] = run;
+        else History.Add(run);
+        if (History.Count > HistoryKept) History.RemoveRange(0, History.Count - HistoryKept);
+    }
 
     // runtime only
     [JsonIgnore] public DateTime RetryAfter;
@@ -261,6 +276,9 @@ public static class Times
 
     public static string Day(DateTime t) => t.ToString("d", Format);
     public static string Show(DateTime t, string time = "t") => Day(t) + ", " + t.ToString(time, Format);
+
+    /// How long something took: 42 s, 3 min 12 s, 2 h 5 min.
+    public static string Span(int seconds) => seconds < 60 ? $"{seconds} s" : seconds < 3600 ? $"{seconds / 60} min {seconds % 60} s" : $"{seconds / 3600} h {seconds % 3600 / 60} min";
 
     /// Whether times are shown on a 12-hour clock: AM and PM are then buttons beside the time.
     public static bool TwelveHour => Format is { AMDesignator: not "", PMDesignator: not "" } f && f.ShortTimePattern.Contains('t');

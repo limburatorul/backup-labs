@@ -71,6 +71,21 @@ File.WriteAllText(Path.Combine(src, "a.txt"), "changed");
 log.Clear();
 var r2 = Run(2, src);
 Check(r2.Copied == 1 && r2.Linked == 1, "second backup copies only the changed file");
+Check(r2.BytesCopied + r2.BytesLinked == Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length) && r2.BytesLinked > 0,
+    "and tells how much the unchanged files hold, so a run's size is that of all its files");
+{   // the history of a job: the last runs, through the settings file and back
+    var j = new Job();
+    for (int i = 0; i < Job.HistoryKept + 5; i++) j.Ran(new RunEntry(new DateTime(2026, 1, 1).AddHours(i), i, i, 10L * i, i, i == 7 ? "Failed: the backup drive is full" : ""));
+    var runs = Store.Parse(System.Text.Json.JsonSerializer.Serialize(new AppSettings { Jobs = { j } }), DateTime.Now)!.Jobs[0].History;
+    Check(runs.Count == Job.HistoryKept && runs[0].Seconds == 5 && runs[2] == j.History[2] && runs[2].Problem.StartsWith("Failed") && runs[^1].Read == 10L * (Job.HistoryKept + 4),
+        "a job keeps its last runs, oldest dropped first, and they come back from the settings file as they were");
+    Check(Store.Parse("""{ "Jobs": [ { "Name": "old" } ] }""", DateTime.Now)!.Jobs[0].History.Count == 0, "a job from before the history starts with none");
+    var retried = new Job();
+    foreach (var (hour, problem) in new[] { (1, ""), (2, "Failed: no answer"), (3, "Failed: no answer"), (4, "Failed: no access"), (5, ""), (6, "") })
+        retried.Ran(new RunEntry(new DateTime(2026, 1, 1, hour, 0, 0), 1, 0, 0, 0, problem));
+    Check(retried.History.Select(r => r.Started.Hour).SequenceEqual(new[] { 1, 3, 4, 5, 6 }), "a failure that repeats is listed once, at its latest try; other runs each have their line");
+    Check(Times.Span(42) == "42 s" && Times.Span(192) == "3 min 12 s" && Times.Span(7500) == "2 h 5 min" && Times.Span(0) == "0 s", "how long a run took reads as seconds, minutes or hours");
+}
 Check(log.Count(l => l.StartsWith("Copied ")) == 1 && log.Contains("Copied " + Path.Combine(src, "a.txt")), "the log lists the changed file, not the linked one");
 Check(Read(r1, "a.txt") == "one" && Read(r2, "a.txt") == "changed", "each backup keeps its own version");
 Check(Read(r2, @"sub\b.txt") == "two", "unchanged file is present in the new backup");

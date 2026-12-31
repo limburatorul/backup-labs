@@ -279,6 +279,8 @@
               <DockPanel>
                 <Button x:Name="RunButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Back up now" Click="Run_Click"/>
                 <Button x:Name="RestoreOpenButton" DockPanel.Dock="Right" Content="Restore…" Margin="0,0,10,0" Click="RestoreOpen_Click"/>
+                <Button DockPanel.Dock="Right" Content="History" Margin="0,0,10,0" Click="History_Click"
+                        ToolTip="Every run of this job: how long it took, how much the files hold and how much the backup takes."/>
                 <Button DockPanel.Dock="Right" Content="Log" Margin="0,0,10,0" Click="Log_Click"/>
                 <Button x:Name="SkipButton" DockPanel.Dock="Right" Content="Skip this one" Margin="0,0,10,0" Visibility="Collapsed" Click="Skip_Click"
                         ToolTip="Gives up on the backup that is due and stops trying it. The next one runs at its usual time."/>
@@ -406,6 +408,84 @@
                 </StackPanel>
                 <TextBlock x:Name="RestoreStatus" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,14,0"/>
               </DockPanel>
+            </Border>
+          </Grid>
+        </Border>
+
+        <!-- ===== history: the job's runs, newest first; replaces the job view while open ===== -->
+        <Border x:Name="HistoryPanel" Visibility="Collapsed">
+          <Grid Margin="28,18,28,20">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="*"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <StackPanel>
+              <TextBlock Text="History" FontSize="28" FontWeight="SemiBold"/>
+              <TextBlock x:Name="HistorySub" Foreground="{DynamicResource Dim}" Margin="0,2,0,0" Typography.NumeralAlignment="Tabular"/>
+            </StackPanel>
+            <Border Grid.Row="1" Margin="0,20,0,0" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="10" Padding="6">
+              <Grid Grid.IsSharedSizeScope="True">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Grid Margin="12,8,12,2">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition SharedSizeGroup="When"/>
+                    <ColumnDefinition SharedSizeGroup="Took"/>
+                    <ColumnDefinition SharedSizeGroup="Files"/>
+                    <ColumnDefinition SharedSizeGroup="Read"/>
+                    <ColumnDefinition SharedSizeGroup="Written"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="STARTED" Style="{StaticResource Eyebrow}" Margin="0"/>
+                  <TextBlock Grid.Column="1" Text="TOOK" Style="{StaticResource Eyebrow}" Margin="24,0,0,0" HorizontalAlignment="Right"/>
+                  <TextBlock Grid.Column="2" Text="FILES" Style="{StaticResource Eyebrow}" Margin="24,0,0,0" HorizontalAlignment="Right"/>
+                  <TextBlock Grid.Column="3" Text="SIZE" Style="{StaticResource Eyebrow}" Margin="24,0,0,0" HorizontalAlignment="Right"
+                             ToolTip="What the backed up files hold."/>
+                  <TextBlock Grid.Column="4" Text="ON THE DRIVE" Style="{StaticResource Eyebrow}" Margin="24,0,0,0" HorizontalAlignment="Right"
+                             ToolTip="What the backup added to the backup drive, and how much of the size that is: the archive, or in a job of folders the new and changed files (unchanged ones take no room)."/>
+                  <TextBlock Grid.Column="5" Text="RESULT" Style="{StaticResource Eyebrow}" Margin="24,0,0,0"/>
+                </Grid>
+                <ListBox x:Name="HistoryList" Grid.Row="1" Background="Transparent" BorderThickness="0" SelectionMode="Single"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Runs of this job, newest first">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition SharedSizeGroup="When"/>
+                          <ColumnDefinition SharedSizeGroup="Took"/>
+                          <ColumnDefinition SharedSizeGroup="Files"/>
+                          <ColumnDefinition SharedSizeGroup="Read"/>
+                          <ColumnDefinition SharedSizeGroup="Written"/>
+                          <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding When}" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Took}" Margin="24,0,0,0" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Grid.Column="2" Text="{Binding Files}" Margin="24,0,0,0" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Grid.Column="3" Text="{Binding Read}" Margin="24,0,0,0" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Grid.Column="4" Text="{Binding Written}" Margin="24,0,0,0" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular"/>
+                        <TextBlock Grid.Column="5" Text="{Binding Result}" Margin="24,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Result}">
+                          <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                              <Setter Property="Foreground" Value="{DynamicResource Dim}"/>
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding Failed}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Warn}"/></DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock x:Name="NoHistory" Grid.Row="1" Text="No runs yet. Each backup from now on is listed here."
+                           Foreground="{DynamicResource Dimmer}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+              </Grid>
+            </Border>
+            <Border Grid.Row="2" Margin="0,20,0,0" Padding="0,16,0,0" BorderBrush="{DynamicResource Edge}" BorderThickness="0,1,0,0">
+              <Button Content="Back" HorizontalAlignment="Right" Click="RestoreBack_Click"/>
             </Border>
           </Grid>
         </Border>

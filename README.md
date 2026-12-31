@@ -45,6 +45,9 @@ Screenshots, a comparison with other backup tools and the full guide: **[protago
   permission at each such backup.
 - **Restore** a whole backup to the original places or to another folder, or **find one file** and bring
   back any of its versions.
+- **History:** every run of a job, with when it started, how long it took, how much the files held, how much room the
+  backup takes on the drive (the archive, or in a Folders job the new and changed files) and how it ended. The last
+  300 runs of each job are kept.
 - **Clone a drive:** an SD card, a USB stick, a hard disk or SSD, sector by sector, to a raw `.img` (Etcher,
   Win32 Disk Imager and `dd` read it) or straight onto another disk, and an image back onto a disk. Every
   sector, or only the space NTFS uses. The disk Windows runs from can be copied (through a shadow copy),
@@ -99,7 +102,7 @@ whose asset ends in `setup.exe` and checks it against the SHA-256 GitHub publish
 | `Crypto.cs` | the encrypted archive stream, the saved password (DPAPI) |
 | `Program.cs` | entry point, USB drive tracking, the elevated run for open files |
 | `Databases.cs`, `DbDialog.xaml` | MySQL/MariaDB, SQL Server and PostgreSQL databases dumped before a run, or straight into its archive, and put back after a restore |
-| `Jobs.cs` | jobs, settings (and reading older settings files), when a job runs (`Schedule`) |
+| `Jobs.cs` | jobs, settings (and reading older settings files), when a job runs (`Schedule`), each job's history of runs |
 | `Ecosystem.cs` | the shared `%APPDATA%\ProtagonistLabs` folder: card, jobs file, sister apps, the apps' data job |
 | `MainWindow.xaml(.cs)` | the window, tray, scheduling, real-time watching |
 | `Updater.cs`, `UpdateDialog.xaml` | self-update from GitHub releases |
