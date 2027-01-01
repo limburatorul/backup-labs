@@ -132,7 +132,7 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) => Glass(this);
         IsVisibleChanged += (_, e) => { if ((bool)e.NewValue) Dispatcher.BeginInvoke(FitToScreen); MarkOpen(); if (IsVisible) ShowUpdateChoice(); };
         StateChanged += (_, _) => MarkOpen();
-        Closing += (_, e) => { KeepPlacement(); if (!exiting) { e.Cancel = true; Hide(); } };
+        Closing += (_, e) => { KeepPlacement(); if (!exiting) { e.Cancel = true; Hide(); GoHome(); } }; // opened again, it starts from the job
         // a window handle even while hidden in the tray, to hear about drives being plugged in
         var hwnd = new WindowInteropHelper(this).EnsureHandle();
         HwndSource.FromHwnd(hwnd).AddHook(DeviceChanges);
