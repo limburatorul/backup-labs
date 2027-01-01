@@ -2,6 +2,11 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.19.1 | 2027-01-01 | History and Restore together, the log out of the way
+- History and Restore now sit together above the line at the bottom of a job. Back up now, which is Cancel while a backup runs, has the bottom row to itself.
+- The log moved to the links under the app's name, as Log file. What's new is beside Check for updates.
+- Every other row is shaded in the list of what a job backs up too.
+
 ## 1.19.0 | 2027-01-01 | A folder tree for looking through a backup
 - A backup opened from History now has its folders in a tree on the left, like File Explorer. Click a folder to see what it holds. The arrow opens the folders inside it, and shows only where there are some.
 - Each part of the folder path above the list is a link to that folder.

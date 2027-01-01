@@ -1061,7 +1061,7 @@ public partial class MainWindow : Window
                 : $"{r.Copied:N0} files archived ({Size(r.BytesCopied)} → {Size(written)})";
             if (r.Failed > 0)
             {
-                j.LastResult += $", {r.Failed:N0} skipped (see Log)";
+                j.LastResult += $", {r.Failed:N0} skipped (see Log file)";
                 Alert.Post($"{j.Name} finished with problems", $"{r.Failed:N0} items were skipped. Open the log for details.");
             }
             Store.Log($"{j.Name}: backup done: {Path.GetFileName(r.Snapshot)}: {j.LastResult}");
@@ -1649,7 +1649,7 @@ public partial class MainWindow : Window
         {
             var r = await Task.Run(() => Engine.Restore(snap.Path, into, password, Store.Log, progress, token, only));
             note = $"Restored {r.Copied:N0} files ({Size(r.BytesCopied)}), {r.Linked:N0} already up to date"
-                 + (r.Failed > 0 ? $", {r.Failed:N0} failed (see Log)" : "");
+                 + (r.Failed > 0 ? $", {r.Failed:N0} failed (see Log file)" : "");
             if (into == null && j.Sources.FirstOrDefault(Homeport.Is) is string port
                 && (only == null || (Engine.RelPath(port) + "\\").StartsWith(only + "\\", StringComparison.OrdinalIgnoreCase)
                                  || (only + "\\").StartsWith(Engine.RelPath(port) + "\\", StringComparison.OrdinalIgnoreCase)))
