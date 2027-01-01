@@ -47,8 +47,8 @@ Screenshots, a comparison with other backup tools and the full guide: **[protago
   each one there is replaced.
 - **Open files** (Outlook `.pst`, databases) through a Volume Shadow Copy. Windows asks for administrator
   permission at each such backup.
-- **Restore** a whole backup to the original places or to another folder, or **find one file** and bring
-  back any of its versions.
+- **Restore** a whole backup to the original places or to another folder, **open one** and take a file or a folder
+  from it, or **find one file** and bring back any of its versions.
 - **History:** every run of a job, with when it started, how long it took, how much the files held, how much room the
   backup takes on the drive (the archive, or in a Folders job the new and changed files) and how it ended. The last
   300 runs of each job are kept. **Open backup** on a run shows the backup it made, folder by folder or by a file's

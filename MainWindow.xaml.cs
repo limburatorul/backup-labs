@@ -1272,7 +1272,7 @@ public partial class MainWindow : Window
         RestoreStatus.Text = "";
         VersionList.ItemsSource = null;
         at = ""; searched = false; // another backup's folder means nothing in this one
-        fromHistory = false;
+        back = null;
         browsing++;
         FolderTree.Items.Clear();
         TreePanel.Visibility = TreeSplitter.Visibility = opened == null ? Visibility.Collapsed : Visibility.Visible;
@@ -1321,8 +1321,13 @@ public partial class MainWindow : Window
         RestoreSelection_Changed(sender, e);
     }
 
-    void RestoreSelection_Changed(object sender, RoutedEventArgs e) =>
-        RestoreStartButton.IsEnabled = (FileTab.IsChecked == true ? VersionList.SelectedItem : SnapshotList.SelectedItem) != null;
+    void RestoreSelection_Changed(object sender, RoutedEventArgs e)
+    {
+        var file = FileTab.IsChecked == true;
+        RestoreStartButton.IsEnabled = (file ? VersionList.SelectedItem : SnapshotList.SelectedItem) != null;
+        SnapshotOpenButton.Visibility = file || opened != null ? Visibility.Collapsed : Visibility.Visible;
+        SnapshotOpenButton.IsEnabled = SnapshotList.SelectedItem != null;
+    }
 
     void SearchBox_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) Search_Click(sender, e); }
 
@@ -1371,11 +1376,11 @@ public partial class MainWindow : Window
     async Task Browse(string folder)
     {
         var file = opened!;
-        var password = RestorePassword();
         var asked = ++browsing;
         RestoreStatus.Text = "Reading…";
         try
         {
+            var password = RestorePassword(); // fails too, when the settings came from another PC
             var list = await Task.Run(() => Engine.List(file, folder, password));
             if (asked != browsing) return;
             at = folder;
@@ -1520,9 +1525,18 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog(this) == true) RestoreBox.Text = dlg.FolderName;
     }
 
-    bool fromHistory; // the backup shown was opened from a run in History: Back returns there
+    Action? back; // where Back goes from a backup opened from a list: that list again
 
-    void RestoreBack_Click(object sender, RoutedEventArgs e) { if (fromHistory) History_Click(sender, e); else ShowRestore(false); }
+    void RestoreBack_Click(object sender, RoutedEventArgs e) => (back ?? GoHome)();
+
+    void Home_Click(object sender, RoutedEventArgs e) => GoHome();
+
+    /// Back to the job, from any panel; a running clone keeps its own.
+    void GoHome()
+    {
+        ShowRestore(false);
+        ShowClone(false);
+    }
 
     // ---- history: what each run of the job took and made ----
 
@@ -1573,10 +1587,31 @@ public partial class MainWindow : Window
     void HistoryOpen_Click(object sender, RoutedEventArgs e)
     {
         if (HistoryList.SelectedItem is not HistoryRow { Backup: { } file }) return;
+        LookInside(file, () => History_Click(sender, e));
+    }
+
+    void LookInside(string file, Action from)
+    {
         OpenBackup(file);
-        fromHistory = true;
+        back = from;
         if (SnapshotList.Items.Count > 0) FileTab.IsChecked = true;
     }
+
+    // The same for a backup chosen in Restore's list
+    void SnapshotOpen_Click(object sender, RoutedEventArgs e)
+    {
+        if (opened != null || SnapshotList.SelectedItem is not Snapshot snap) return;
+        LookInside(snap.Path, () =>
+        {
+            RestoreOpen_Click(sender, e);
+            SnapshotList.SelectedItem = SnapshotList.Items.Cast<Snapshot>().FirstOrDefault(s => s.Path == snap.Path);
+            SnapshotList.ScrollIntoView(SnapshotList.SelectedItem);
+        });
+    }
+
+    void SnapshotList_DoubleClick(object sender, MouseButtonEventArgs e) { if (OnRow(SnapshotList, e)) SnapshotOpen_Click(sender, e); }
+
+    void SnapshotList_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { SnapshotOpen_Click(sender, e); e.Handled = true; } }
 
     void HistoryList_DoubleClick(object sender, MouseButtonEventArgs e) { if (OnRow(HistoryList, e)) HistoryOpen_Click(sender, e); }
 
@@ -1725,7 +1760,8 @@ public partial class MainWindow : Window
         if (release == null) return manual ? "Up to date" : null;
         if (updateDialog != null) return null; // a manual and a timed check can race over the await
         updateDialog = new UpdateDialog(IsVisible ? this : null, release);
-        updateDialog.Closed += (_, _) => { Updater.Dismiss(release); updateDialog = null; };
+        updateDialog.Closed += (_, _) => { Updater.Dismiss(release); updateDialog = null; Store.Save(app); };
+        PlaceUpdate(updateDialog);
         updateDialog.Show();
         return null;
     }
@@ -1737,6 +1773,7 @@ public partial class MainWindow : Window
     {
         updating = true;
         KeepPlacement();
+        Store.Save(app); // the update window's place too: KeepPlacement saves nothing while this window was never shown
         try
         {
             using var setup = Updater.Install(installer);
@@ -1860,17 +1897,40 @@ public partial class MainWindow : Window
         if (app.Maximized) WindowState = WindowState.Maximized;
     }
 
+    // The update window opens where it was last moved to. Until it is moved once: over this window, or while this one is in
+    // the tray, on the screen the mouse is on.
+    void PlaceUpdate(Window w)
+    {
+        if (app.UpdateWindow is [var left, var top])
+        {
+            w.WindowStartupLocation = WindowStartupLocation.Manual;
+            (w.Left, w.Top) = (left, top);
+            w.SourceInitialized += (_, _) => KeepOnScreen(w);
+        }
+        // from here on it is the user who moves it
+        w.ContentRendered += (_, _) => w.LocationChanged += (_, _) =>
+        {
+            if (w.WindowState == WindowState.Normal) app.UpdateWindow = [w.Left, w.Top];
+        };
+    }
+
     // On a screen shorter than the window (1080p at 125% has about 825 of the 880 it asks for), centering put the title
     // bar above the screen's top: no minimize, maximize or close, no dragging, only Alt+Space. The window is kept within
     // the screen it is on, made smaller if it has to be, at every show (a monitor may have gone while it was in the tray).
     void FitToScreen()
     {
         if (WindowState != WindowState.Normal) return;
-        var h = new WindowInteropHelper(this).Handle;
-        var area = Forms.Screen.FromHandle(h).WorkingArea;   // pixels, like GetWindowRect: positions across monitors of mixed DPI stay right
+        var area = Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).WorkingArea;
         var dpi = VisualTreeHelper.GetDpi(this);
         MinWidth = Math.Min(940, area.Width / dpi.DpiScaleX);
         MinHeight = Math.Min(780, area.Height / dpi.DpiScaleY);
+        KeepOnScreen(this);
+    }
+
+    static void KeepOnScreen(Window w)
+    {
+        var h = new WindowInteropHelper(w).Handle;
+        var area = Forms.Screen.FromHandle(h).WorkingArea;   // pixels, like GetWindowRect: positions across monitors of mixed DPI stay right
         GetWindowRect(h, out var r);
         int width = Math.Min(r.Right - r.Left, area.Width), height = Math.Min(r.Bottom - r.Top, area.Height);
         int x = Math.Clamp(r.Left, area.Left, area.Right - width), y = Math.Clamp(r.Top, area.Top, area.Bottom - height);

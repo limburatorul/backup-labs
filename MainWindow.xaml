@@ -40,7 +40,10 @@
               <Button Style="{StaticResource Link}" Content="Connect to Claude" FontSize="12.5" Margin="12,0,0,0" Click="ConnectClaude_Click"
                       ToolTip="Lets Claude and other AI agents see your jobs and backups, find files in them, back up now and verify. Nothing restores or deletes."/>
             </StackPanel>
-            <DockPanel Margin="2,28,0,8">
+            <Button HorizontalAlignment="Stretch" Margin="0,16,0,0" Click="Home_Click" AutomationProperties.Name="Home" ToolTip="Back to the job, from History, Restore or Clone a drive.">
+              <TextBlock><Run Text="&#xE80F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"/><Run Text="  Home"/></TextBlock>
+            </Button>
+            <DockPanel Margin="2,20,0,8">
               <Button x:Name="SortButton" DockPanel.Dock="Right" Style="{StaticResource Link}" FontSize="12.5" Margin="8,0,4,0" Click="Sort_Click"
                       ToolTip="The order of the jobs in this list">
                 <Button.ContextMenu>
@@ -361,7 +364,7 @@
                 <Grid>
                   <ListBox x:Name="SnapshotList" AlternationCount="2" Background="Transparent" BorderThickness="0" SelectionMode="Single"
                            ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Backups"
-                           SelectionChanged="RestoreSelection_Changed">
+                           SelectionChanged="RestoreSelection_Changed" MouseDoubleClick="SnapshotList_DoubleClick" KeyDown="SnapshotList_KeyDown">
                     <ListBox.ItemTemplate>
                       <DataTemplate>
                         <DockPanel>
@@ -461,6 +464,8 @@
               <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                   <Button Content="Back" Margin="0,0,10,0" Click="RestoreBack_Click"/>
+                  <Button x:Name="SnapshotOpenButton" Content="Open backup" Margin="0,0,10,0" Click="SnapshotOpen_Click"
+                          ToolTip="Shows what this backup holds, folder by folder or by a file's name, and restores a file, a folder or all of it."/>
                   <Button x:Name="RestoreStartButton" Style="{StaticResource Primary}" Content="Restore" IsEnabled="False" Click="RestoreStart_Click"/>
                 </StackPanel>
                 <TextBlock x:Name="RestoreStatus" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,14,0"/>

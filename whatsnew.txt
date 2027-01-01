@@ -2,6 +2,12 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.19.2 | 2027-01-01 | Home, and Restore opens a backup's folders
+- A backup in Restore's list opens like one in History: with Open backup, a double-click or Enter you look through its folders and restore a file, a folder or all of it. Back returns to the list.
+- Home, above the list of jobs, goes back to the job from History, Restore or Clone a drive.
+- The update window opens where you last moved it. With Backup Labs in the tray it opened on the screen the mouse was on.
+- When a job's saved password can't be read, for example after its settings were moved to another PC, opening its backup says so. It showed an empty list.
+
 ## 1.19.1 | 2027-01-01 | History and Restore together, the log out of the way
 - History and Restore now sit together above the line at the bottom of a job. Back up now, which is Cancel while a backup runs, has the bottom row to itself.
 - The log moved to the links under the app's name, as Log file. What's new is beside Check for updates.
