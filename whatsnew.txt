@@ -2,6 +2,15 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.20.0 | 2027-01-02 | Empty folders come back, and Eject for USB drives
+**Restore**
+- Deleted folders with nothing in them are restored too. Backups in folders already held them, but Restore skipped them, so the ones you have now bring them back.
+- Zip and encrypted backups now also keep a folder whose whole content is excluded, as an empty folder.
+- A message opens when a restore ends. It says what was restored and where, or why it failed. Until now there was only a line at the bottom of the window.
+**USB drives**
+- When a job saves to a USB drive, Eject is beside Open. It lets go of the drive so you can unplug it, and tells you when you can. If a file or a folder on it is still open, it says so. It also works for external hard disks and SSDs that Windows lists as fixed disks.
+- Eject is greyed out while a backup or a restore is running.
+
 ## 1.19.4 | 2027-01-01 | Tidier buttons and links
 - Add folders and Add files lost the three dots at the end of their names. They do what they did before.
 - Connect to Claude and Log file, under the app's name, changed places, and the links there line up in two columns.

@@ -6,6 +6,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -392,4 +393,45 @@ static class Drives
     public static bool Missing(Job j) => j.OnDriveConnected ? !Present(j)
         : Path.GetPathRoot(j.Destination) is { Length: > 0 } root && !root.StartsWith(@"\\")
           && new DriveInfo(root).DriveType == DriveType.NoRootDirectory && !Present(j);
+
+    // ---- safe removal of a USB drive, what the icon in Windows' tray does ----
+
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Locate_DevNodeW(out uint device, string id, int flags);
+    [DllImport("cfgmgr32.dll")] static extern int CM_Get_Parent(out uint parent, uint device, int flags);
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Get_Device_IDW(uint device, StringBuilder id, int size, int flags);
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Request_Device_EjectW(uint device, out int veto, StringBuilder name, int size, int flags);
+
+    /// The nearest device above the path's disk that sits on `bus`, 0 if there is none. By the devices and not by the drive's
+    /// type: Windows calls a USB hard disk fixed. A part of a composite device (&MI_) is passed by: the whole is what unplugs.
+    internal static uint DeviceOn(string bus, string path)
+    {
+        if (!Path.IsPathFullyQualified(path) || Clone.DiskOf(path) is var disk && disk < 0) return 0;
+        try
+        {
+            if (Clone.DeviceId(disk) is not string drive || CM_Locate_DevNodeW(out var device, drive, 0) != 0) return 0;
+            var id = new StringBuilder(256);
+            while (CM_Get_Parent(out device, device, 0) == 0 && CM_Get_Device_IDW(device, id, id.Capacity, 0) == 0)
+                if (id.ToString() is var name && name.StartsWith(bus + "\\", StringComparison.OrdinalIgnoreCase) && !name.Contains("&MI_")) return device;
+        }
+        catch (COMException e) { Store.Log($"Could not tell how the drive of {path} is connected: {e.Message}"); }
+        return 0;
+    }
+
+    public static bool Usb(string path) => DeviceOn("USB", path) != 0;
+
+    /// Writes out what is left, lets go of the drive's volumes and the device. False: something has it open.
+    public static bool Eject(string path)
+    {
+        var device = DeviceOn("USB", path);
+        if (device == 0) return false;
+        for (var left = 3; ; Thread.Sleep(700)) // Windows itself may look at the drive for a moment
+        {
+            var name = new StringBuilder(260);
+            var result = CM_Request_Device_EjectW(device, out var veto, name, name.Capacity, 0);
+            if (result == 0 && veto == 0) return true;
+            if (--left > 0) continue;
+            Store.Log($"Could not eject the drive of {path}: result {result}, veto {veto} {name}");
+            return false;
+        }
+    }
 }

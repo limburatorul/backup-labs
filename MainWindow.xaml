@@ -161,6 +161,8 @@
           <StackPanel Grid.Row="2" Margin="0,18,0,0">
             <TextBlock Text="SAVE BACKUPS TO" Style="{StaticResource Eyebrow}"/>
             <DockPanel>
+              <Button x:Name="EjectButton" DockPanel.Dock="Right" Content="Eject" Margin="8,0,0,0" Visibility="Collapsed" Click="Eject_Click"
+                      ToolTipService.ShowOnDisabled="True" ToolTip="Lets go of the USB drive, so it can be unplugged safely. Not while a backup or a restore is running."/>
               <Button DockPanel.Dock="Right" Content="Open" Margin="8,0,0,0" Click="Open_Click"/>
               <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Click="Browse_Click"/>
               <TextBox x:Name="DestBox" AutomationProperties.Name="Destination folder" LostFocus="DestBox_LostFocus"/>

@@ -279,6 +279,25 @@ Engine.Restore(z.Snapshot, fromZip, null, log.Add, null, default);
 Check(File.ReadAllText(Path.Combine(fromZip, rel, "sub", "b.txt")) == "two" && Directory.Exists(Path.Combine(fromZip, rel, "empty")), "restore from zip into another folder");
 Engine.Restore(r3.Snapshot, Path.Combine(root, "fromdir"), null, log.Add, null, default);
 Check(File.ReadAllText(Path.Combine(root, "fromdir", rel, "sub", "b.txt")) == "two", "restore from folders into another folder");
+{   // folders with nothing in them come back too: deleted ones in their place, from a folder backup and from an archive, whole or one by one
+    var work = Path.Combine(root, "empties"); var at = Engine.RelPath(work);
+    string[] bare = { Path.Combine(work, "Test"), Path.Combine(work, "deep", "er"), Path.Combine(work, "OnlyExcluded") };
+    foreach (var f in bare) Directory.CreateDirectory(f);
+    File.WriteAllText(Path.Combine(work, "a.txt"), "a"); File.WriteAllText(Path.Combine(bare[2], "x.tmp"), "x");
+    foreach (var level in new CompressionLevel?[] { null, CompressionLevel.Fastest })
+    {
+        var made = Engine.Run(new RunOptions(new[] { work }, Path.Combine(root, "empties-" + (level == null ? "dir" : "zip"))) { Zip = level, Exclude = new[] { "*.tmp" } }, log.Add, null, default);
+        foreach (var f in bare) Directory.Delete(f, true);
+        var r = Engine.Restore(made.Snapshot, null, null, log.Add, null, default);
+        Check(bare.All(Directory.Exists) && r is { Folders: 3, Failed: 0, Copied: <= 1 }, $"deleted empty folders are restored ({(level == null ? "folders" : "archive")})");
+        Check(Engine.Restore(made.Snapshot, null, null, log.Add, null, default).Folders == 0, "and not counted when they are there");
+        Directory.Delete(bare[0]);
+        var single = Engine.Restore(made.Snapshot, null, null, log.Add, null, default, Path.Combine(at, "Test"));
+        Check(Directory.Exists(bare[0]) && single.Folders == 1, "an empty folder restored by itself");
+        File.WriteAllText(Path.Combine(bare[2], "x.tmp"), "x");
+    }
+}
+Check(!Drives.Usb(Path.GetTempPath()) && !Drives.Usb(@"\\server\share\x") && !Drives.Usb("") && Drives.DeviceOn("PCI", Environment.SystemDirectory) != 0, "a built-in drive is not offered for ejecting, and what it is plugged into is found");
 Directory.CreateDirectory(Path.Combine(root, "z"));
 var evil = Path.Combine(root, "z", "evil.zip");
 using (var a = ZipFile.Open(evil, ZipArchiveMode.Create))

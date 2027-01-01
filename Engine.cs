@@ -25,7 +25,7 @@ public sealed record RunOptions(IReadOnlyList<string> Sources, string Destinatio
 }
 
 /// BytesLinked: what the unchanged files of a backup in folders hold; they are links to the previous backup and take no room.
-public sealed record RunResult(string Snapshot, int Copied, int Linked, int Failed, long BytesCopied, long BytesLinked = 0);
+public sealed record RunResult(string Snapshot, int Copied, int Linked, int Failed, long BytesCopied, long BytesLinked = 0, int Folders = 0);
 
 public sealed record FileVersion(string Snapshot, string Rel, DateTime Modified, long Size)
 {
@@ -45,7 +45,7 @@ public static class Engine
 
     sealed class Stats
     {
-        public int Copied, Linked, Failed;
+        public int Copied, Linked, Failed, Folders; // Folders: the empty ones a restore made again
         public long Bytes, Unchanged, Done, Total;
         public bool LinkWarned;
         public bool ListCopies;                   // log each file copied: the new and changed ones, after a first backup
@@ -163,7 +163,8 @@ public static class Engine
         {
             st.Failed++; log($"Cannot read {orig}: {e.Message}"); return;
         }
-        if (zip != null && entries.Length == 0) zip.CreateEntry(dst + "/"); // keep empty folders
+        // keep empty folders, and those left empty by what is not backed up
+        if (zip != null && entries.All(e => Excluded(st.Exclude, e.Name, Path.Combine(orig, e.Name)) || e is DirectoryInfo { LinkTarget: not null })) zip.CreateEntry(dst + "/");
 
         foreach (var e in entries)
         {
@@ -498,7 +499,7 @@ public static class Engine
                 if (to == null) { st.Failed++; log($"Skipped unexpected entry {e.FullName}"); continue; }
                 try
                 {
-                    if (e.FullName.EndsWith('/')) Directory.CreateDirectory(to);
+                    if (e.FullName.EndsWith('/')) MakeFolder(to, st);
                     else { Prepare(to); st.Bytes += Extract(e, to, dump); st.Copied++; }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -514,7 +515,14 @@ public static class Engine
             st.Total = Scan(from, from.FullName, st, ct);
             RestoreDir(from, only ?? "", into, st, log, progress, ct);
         }
-        return new RunResult(snapshot, st.Copied, st.Linked, st.Failed, st.Bytes);
+        return new RunResult(snapshot, st.Copied, st.Linked, st.Failed, st.Bytes, Folders: st.Folders);
+    }
+
+    static void MakeFolder(string to, Stats st)
+    {
+        if (Directory.Exists(to)) return;
+        Directory.CreateDirectory(to);
+        st.Folders++;
     }
 
     static void RestoreDir(DirectoryInfo dir, string rel, string? into, Stats st,
@@ -526,6 +534,9 @@ public static class Engine
         {
             st.Failed++; log($"Cannot read {dir.FullName}: {e.Message}"); return;
         }
+        if (entries.Length == 0 && Target(rel, into) is { } empty) // the others are made with their first file
+            try { MakeFolder(empty, st); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { st.Failed++; log($"Could not restore {empty}: {e.Message}"); }
         foreach (var e in entries)
         {
             ct.ThrowIfCancellationRequested();

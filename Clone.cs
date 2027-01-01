@@ -49,10 +49,10 @@ public static class Clone
 
     // ---- the disks, as Windows' storage management sees them (works without admin rights) ----
 
-    static dynamic Storage()
+    static dynamic Storage(string space = @"root\Microsoft\Windows\Storage")
     {
         dynamic locator = Activator.CreateInstance(Type.GetTypeFromProgID("WbemScripting.SWbemLocator")!)!;
-        return locator.ConnectServer(".", @"root\Microsoft\Windows\Storage");
+        return locator.ConnectServer(".", space);
     }
 
     static IEnumerable<dynamic> Each(object set)
@@ -217,6 +217,10 @@ public static class Clone
         finally { FindVolumeClose(find); }
         return list;
     }
+
+    /// A disk's id among Windows' devices, null if it is gone.
+    internal static string? DeviceId(int disk) =>
+        Each((object)Storage(@"root\cimv2").ExecQuery($"SELECT PNPDeviceID FROM Win32_DiskDrive WHERE Index = {disk}")).Select(d => (object?)P(d, "PNPDeviceID") as string).FirstOrDefault();
 
     /// The physical disk a path lives on, or -1 (network path, spanned volume, not found).
     public static int DiskOf(string path)

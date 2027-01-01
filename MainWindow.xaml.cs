@@ -175,6 +175,7 @@ public partial class MainWindow : Window
         PasswordAgain.Clear();
         loading = false;
         Refresh();
+        ShowEject();
     }
 
     void JobList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -203,6 +204,7 @@ public partial class MainWindow : Window
         KeepBox.Visibility = job.SmartKeep ? Visibility.Collapsed : Visibility.Visible;
         KeepText.Text = job.SmartKeep ? "All from the last 24 h, one a day for a month, one a week for a year." : "backups";
         DeleteJobButton.IsEnabled = app.Jobs.Count > 1 && running != job;
+        EjectButton.IsEnabled = cts == null;
 
         var timed = job.IntervalHours is 24 or 168;
         WhenRow.Visibility = timed ? Visibility.Visible : Visibility.Collapsed;
@@ -690,6 +692,40 @@ public partial class MainWindow : Window
         Edited(job);
         Save();
         Refresh();
+        ShowEject();
+    }
+
+    /// Eject is there for a USB drive that is connected; asking Windows takes a moment, so not on this thread.
+    async void ShowEject()
+    {
+        var dest = job.Destination;
+        var usb = await Task.Run(() => Drives.Usb(dest));
+        if (dest == job.Destination) EjectButton.Visibility = usb ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    async void Eject_Click(object sender, RoutedEventArgs e)
+    {
+        if (cts != null) return;
+        var dest = job.Destination;
+        var root = Path.GetPathRoot(dest)!.TrimEnd('\\');
+        cts = new CancellationTokenSource(); // no backup starts meanwhile
+        RunButton.IsEnabled = false;
+        Refresh();
+        Status.SetResourceReference(TextBlock.ForegroundProperty, "Dim");
+        Status.Text = $"Ejecting {root}…";
+        foreach (var w in watchers) w.Dispose(); // a folder watched on that drive would keep it
+        watchers.Clear();
+        var gone = await Task.Run(() => Drives.Eject(dest));
+        Watch();
+        cts.Dispose();
+        cts = null;
+        RunButton.IsEnabled = true;
+        if (gone) Store.Log($"{root} ejected");
+        Refresh();
+        ShowEject();
+        Pump();
+        if (gone) Ask.Say(this, $"{root} can be unplugged now", "Everything is written, and Windows has let go of the drive.");
+        else Ask.Say(this, $"{root} is still in use", "Windows didn't let go of the drive. Close the files and folders that are open from it, then try again.");
     }
 
     // In File Labs, the sister app, when it is installed: found through its card, else the uninstall entry its
@@ -947,6 +983,7 @@ public partial class MainWindow : Window
             later.Tick += (_, _) => { later.Stop(); if (!cloning) _ = RefreshDisks(); };
             later.Start();
         }
+        if (msg == WM_DEVICECHANGE && (int)wParam is DBT_DEVICEARRIVAL or DBT_DEVICEREMOVECOMPLETE) ShowEject();
         if (msg == WM_DEVICECHANGE && (int)wParam == DBT_DEVICEARRIVAL && lParam != IntPtr.Zero && Marshal.ReadInt32(lParam, 4) == DBT_DEVTYP_VOLUME)
         {
             var settle = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) }; // let Windows finish mounting it
@@ -1645,6 +1682,7 @@ public partial class MainWindow : Window
                 using var busy = Program.BusyMark();
                 var to = Engine.RestoreFile(item.V, into, RestorePassword());
                 RestoreStatus.Text = "Restored to " + to;
+                Ask.Say(this, "Restore complete", $"{Path.GetFileName(to)} was restored to {Path.GetDirectoryName(to)}.");
                 Store.Log($"{(opened == null ? job : opener)?.Name ?? "Opened backup"}: restored {to} from {item.V.Snapshot}");
                 if (into == null && NetLabs.Is(Path.GetDirectoryName(to)!)) await PutBackNetLabs(new[] { Path.GetDirectoryName(to)! });
                 if (into == null && Databases.Is(Path.GetDirectoryName(to)!)) await PutBackDatabases(Path.GetDirectoryName(to)!, Path.GetFileName(to));
@@ -1680,15 +1718,23 @@ public partial class MainWindow : Window
         var token = cts!.Token;
         List<string> netLabs = new(), databases = new();
         using var busy = Program.BusyMark(); // past EndJob: no update until the databases are back on their server too
+        string title = "Restore complete", said = "";
         try
         {
             var r = await Task.Run(() => Engine.Restore(snap.Path, into, password, Store.Log, progress, token, only));
-            note = $"Restored {r.Copied:N0} files ({Size(r.BytesCopied)}), {r.Linked:N0} already up to date"
+            if (r.Failed > 0) title = "Restore finished, with problems";
+            static string Count(int n, string what) => $"{n:N0} {what}{(n == 1 ? "" : "s")}";
+            var done = new List<string>();
+            if (r.Copied > 0) done.Add($"{Count(r.Copied, "file")} ({Size(r.BytesCopied)})");
+            if (r.Folders > 0) done.Add(Count(r.Folders, "empty folder"));
+            note = (done.Count > 0 ? "Restored " + string.Join(" and ", done) : "Nothing to restore")
+                 + (r.Linked > 0 ? $", {Count(r.Linked, "file")} already up to date" : "")
                  + (r.Failed > 0 ? $", {r.Failed:N0} failed (see Log file)" : "");
             if (into == null && j.Sources.FirstOrDefault(Homeport.Is) is string port
                 && (only == null || (Engine.RelPath(port) + "\\").StartsWith(only + "\\", StringComparison.OrdinalIgnoreCase)
                                  || (only + "\\").StartsWith(Engine.RelPath(port) + "\\", StringComparison.OrdinalIgnoreCase)))
                 note += $". Homeport's apps: open Homeport, Backups…, Restore from a file…, and choose the app's file in {port}";
+            said = done.Count == 0 ? note + "." : $"{note}.\n\n{(into != null ? "Restored into " + into : only != null ? "Restored to " + Engine.Original(only) : "Restored to the original locations")}.";
             // back in their places, Net Labs' files go on to where they came from (PutBackNetLabs asks first)
             if (into == null)
                 netLabs = (await Task.Run(() => Engine.Find(new[] { snap.Path }, "netlabs-", password, CancellationToken.None)))
@@ -1698,12 +1744,14 @@ public partial class MainWindow : Window
                     .Where(Within).Select(v => Path.GetDirectoryName(v.OriginalPath)!).Where(Databases.Is).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
         catch (OperationCanceledException) { note = "Restore cancelled; files restored so far stay in place"; }
-        catch (Exception e) { note = "Restore failed: " + e.Message; Store.Log($"{j.Name}: restore failed: {e}"); }
+        catch (Exception e) { title = "Restore failed"; said = e.Message; note = "Restore failed: " + e.Message; Store.Log($"{j.Name}: restore failed: {e}"); }
         Store.Log($"{j.Name}: {note}");
         EndJob();
         if (netLabs.Count > 0) await PutBackNetLabs(netLabs);
         foreach (var folder in databases) await PutBackDatabases(folder);
         Pump();
+        // after this method, so an open message doesn't hold back an update
+        if (said != "") _ = Dispatcher.BeginInvoke(() => Ask.Say(this, title, said));
     }
 
     // ---- self-update, File Labs' schedule: 3 s after launch, then every 60 minutes ----
