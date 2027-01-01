@@ -2,6 +2,10 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.19.4 | 2027-01-01 | Tidier buttons and links
+- Add folders and Add files lost the three dots at the end of their names. They do what they did before.
+- Connect to Claude and Log file, under the app's name, changed places, and the links there line up in two columns.
+
 ## 1.19.3 | 2027-01-01 | Home and Back above the lists
 - Home and Back sit together above the lists in History, Restore and Clone a drive. In an opened backup they share a row with Up and the folder path.
 - Backup Labs opens on the job's page every time. It used to come back to the page it was closed on. Only a running clone keeps its page, to show how far it got.

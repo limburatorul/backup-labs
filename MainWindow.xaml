@@ -32,13 +32,14 @@
             <TextBlock FontSize="12.5" Foreground="{DynamicResource Dim}">by <Hyperlink Style="{StaticResource Quiet}" FontWeight="SemiBold" Click="Studio_Click">Protagonist Labs</Hyperlink></TextBlock>
             <!-- wraps: the first one also says what the check found -->
             <WrapPanel Margin="0,10,0,0">
-              <Button x:Name="UpdateCheckButton" Style="{StaticResource Link}" Content="Check for updates" FontSize="12.5" Margin="0,0,12,0" Click="CheckUpdates_Click"/>
+              <Button x:Name="UpdateCheckButton" Style="{StaticResource Link}" Content="Check for updates" FontSize="12.5" Margin="0,0,12,0" Click="CheckUpdates_Click"
+                      MinWidth="{Binding ActualWidth, ElementName=ConnectButton}"/>
               <Button Style="{StaticResource Link}" Content="What's new" FontSize="12.5" Click="WhatsNew_Click"/>
             </WrapPanel>
             <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-              <Button Style="{StaticResource Link}" Content="Log file" FontSize="12.5" Click="Log_Click"/>
-              <Button Style="{StaticResource Link}" Content="Connect to Claude" FontSize="12.5" Margin="12,0,0,0" Click="ConnectClaude_Click"
+              <Button x:Name="ConnectButton" Style="{StaticResource Link}" Content="Connect to Claude" FontSize="12.5" Margin="0,0,12,0" Click="ConnectClaude_Click"
                       ToolTip="Lets Claude and other AI agents see your jobs and backups, find files in them, back up now and verify. Nothing restores or deletes."/>
+              <Button Style="{StaticResource Link}" Content="Log file" FontSize="12.5" Click="Log_Click"/>
             </StackPanel>
             <DockPanel Margin="2,28,0,8">
               <Button x:Name="SortButton" DockPanel.Dock="Right" Style="{StaticResource Link}" FontSize="12.5" Margin="8,0,4,0" Click="Sort_Click"
@@ -119,8 +120,8 @@
             </Grid.RowDefinitions>
             <StackPanel>
               <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                <Button Content="Add folders…" Margin="0,0,8,0" Click="Add_Click"/>
-                <Button Content="Add files…" Margin="0,0,8,0" Click="AddFiles_Click"/>
+                <Button Content="Add folders" Margin="0,0,8,0" Click="Add_Click"/>
+                <Button Content="Add files" Margin="0,0,8,0" Click="AddFiles_Click"/>
                 <Button x:Name="NetLabsButton" Content="Net Labs, Homeport…" Click="NetLabs_Click"
                         ToolTip="Net Labs' settings on this PC, or a Net Labs Home server's: its filters, lists and the rest. The apps on a Homeport server: their settings and files">
                   <Button.ContextMenu>
