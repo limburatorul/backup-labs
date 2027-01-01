@@ -708,6 +708,7 @@ public partial class MainWindow : Window
         if (cts != null) return;
         var dest = job.Destination;
         var root = Path.GetPathRoot(dest)!.TrimEnd('\\');
+        var backedUp = job.LastRun != null && !job.LastResult.StartsWith("Failed") && !job.LastResult.StartsWith("Cancelled") && !job.LastResult.Contains("skipped");
         cts = new CancellationTokenSource(); // no backup starts meanwhile
         RunButton.IsEnabled = false;
         Refresh();
@@ -724,7 +725,7 @@ public partial class MainWindow : Window
         Refresh();
         ShowEject();
         Pump();
-        if (gone) Ask.Say(this, $"{root} can be unplugged now", "Everything is written, and Windows has let go of the drive.");
+        if (gone) Ask.Say(this, $"{root} Safe to remove backup drive", backedUp ? "The last backup completed successfully, and Windows has released the drive." : "Windows has released the drive.");
         else Ask.Say(this, $"{root} is still in use", "Windows didn't let go of the drive. Close the files and folders that are open from it, then try again.");
     }
 
@@ -1795,7 +1796,8 @@ public partial class MainWindow : Window
     /// Returns what to tell the user (only used by the manual check).
     async Task<string?> CheckForUpdate(bool manual)
     {
-        if (!manual && (!app.AutoUpdate || AutoInstall.On)) return null;
+        // updates that install by themselves are only told about while this window is open, as that holds them back
+        if (!manual && (AutoInstall.On ? openMark == null : !app.AutoUpdate)) return null;
         if (updateDialog != null) { updateDialog.Activate(); return null; }
         if (updating) return manual ? "Installs when it's idle" : null; // its dialog was closed meanwhile
         if (Ecosystem.Packaged) return manual ? "The Microsoft Store keeps it up to date" : null;
@@ -1807,7 +1809,13 @@ public partial class MainWindow : Window
         }
         if (release == null) return manual ? "Up to date" : null;
         if (updateDialog != null) return null; // a manual and a timed check can race over the await
-        updateDialog = new UpdateDialog(IsVisible ? this : null, release);
+        updateDialog = new UpdateDialog(openMark != null ? this : null, release); // minimized, this window would hide it
+        if (!manual)
+        {
+            // Windows opens it behind the program in use, where nobody sees it: on top, until it is clicked
+            updateDialog.Topmost = true;
+            updateDialog.Activated += (_, _) => { if (updateDialog != null) updateDialog.Topmost = false; };
+        }
         updateDialog.Closed += (_, _) => { Updater.Dismiss(release); updateDialog = null; Store.Save(app); };
         PlaceUpdate(updateDialog);
         updateDialog.Show();

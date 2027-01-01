@@ -84,7 +84,7 @@ Nothing leaves your computer: no account, no cloud, no telemetry. The only netwo
 against this repository's releases; untick "Automatic update checks" and it is made only when you click Check for updates.
 
 **Install updates automatically** (off by default) installs new versions without asking, when no backup runs and the window is
-closed or minimized. Windows asks for permission once, when you turn it on: it makes a scheduled task that runs as SYSTEM, takes
+closed or minimized; while it is open, you are told about a new version instead. Windows asks for permission once, when you turn it on: it makes a scheduled task that runs as SYSTEM, takes
 no input, and installs only a newer Backup Labs whose installer is signed by the signer of the installed one (`AutoInstall.cs`).
 Its log is `updates\updates.log` in the program's folder. Turning it off, or uninstalling, deletes the task.
 

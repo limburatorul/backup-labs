@@ -2,6 +2,11 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.20.1 | 2027-01-02 | Update notices you can see
+- Fixed: the window that tells you about a new version could open behind the program you were using, so it was easy to miss. It now opens on top of other windows, until you click it.
+- With **Install updates automatically** on, nothing installs while the Backup Labs window is open. You are now told about a new version in that case. With the window closed or minimized, updates still install by themselves, without a notice.
+- After Eject, the message says it is safe to remove the backup drive, and whether the last backup completed successfully.
+
 ## 1.20.0 | 2027-01-02 | Empty folders come back, and Eject for USB drives
 **Restore**
 - Deleted folders with nothing in them are restored too. Backups in folders already held them, but Restore skipped them, so the ones you have now bring them back.
