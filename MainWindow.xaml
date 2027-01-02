@@ -30,17 +30,6 @@
           <StackPanel DockPanel.Dock="Top">
             <TextBlock FontSize="22" FontWeight="SemiBold"><Run Text="Backup Labs"/><Run x:Name="VersionText" Foreground="{DynamicResource Dimmer}" FontSize="13" FontWeight="Normal"/></TextBlock>
             <TextBlock FontSize="12.5" Foreground="{DynamicResource Dim}">by <Hyperlink Style="{StaticResource Quiet}" FontWeight="SemiBold" Click="Studio_Click">Protagonist Labs</Hyperlink></TextBlock>
-            <!-- wraps: the first one also says what the check found -->
-            <WrapPanel Margin="0,10,0,0">
-              <Button x:Name="UpdateCheckButton" Style="{StaticResource Link}" Content="Check for updates" FontSize="12.5" Margin="0,0,12,0" Click="CheckUpdates_Click"
-                      MinWidth="{Binding ActualWidth, ElementName=ConnectButton}"/>
-              <Button Style="{StaticResource Link}" Content="What's new" FontSize="12.5" Click="WhatsNew_Click"/>
-            </WrapPanel>
-            <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-              <Button x:Name="ConnectButton" Style="{StaticResource Link}" Content="Connect to Claude" FontSize="12.5" Margin="0,0,12,0" Click="ConnectClaude_Click"
-                      ToolTip="Lets Claude and other AI agents see your jobs and backups, find files in them, back up now and verify. Nothing restores or deletes."/>
-              <Button Style="{StaticResource Link}" Content="Log file" FontSize="12.5" Click="Log_Click"/>
-            </StackPanel>
             <DockPanel Margin="2,28,0,8">
               <Button x:Name="SortButton" DockPanel.Dock="Right" Style="{StaticResource Link}" FontSize="12.5" Margin="8,0,4,0" Click="Sort_Click"
                       ToolTip="The order of the jobs in this list">
@@ -56,64 +45,114 @@
               <TextBlock Text="BACKUP JOBS" Style="{StaticResource Eyebrow}" Margin="0" VerticalAlignment="Center"/>
             </DockPanel>
           </StackPanel>
-          <StackPanel DockPanel.Dock="Bottom">
-            <DockPanel Margin="0,12,0,0">
-              <Button x:Name="DeleteJobButton" DockPanel.Dock="Right" Content="Delete" Click="DeleteJob_Click"/>
-              <Button Content="New job" HorizontalAlignment="Left" Click="NewJob_Click"/>
-            </DockPanel>
-            <!-- shown when another of our apps is installed, or the job exists (ShowWorksWith) -->
-            <Button x:Name="AppsJobButton" Content="Back up our apps' data" HorizontalAlignment="Stretch" Margin="0,10,0,0" Click="AppsJob_Click" Visibility="Collapsed"
-                    ToolTip="A job for the settings and data of the Protagonist Labs apps on this PC. Covers and caches they can download again are left out."/>
-            <Button x:Name="CloneOpenButton" Content="Clone a drive…" HorizontalAlignment="Stretch" Margin="0,10,0,0" Click="CloneOpen_Click"
-                    ToolTip="Copy a whole disk (an SD card, a USB stick, a hard disk or SSD) to an image file or onto another disk."/>
-            <StackPanel HorizontalAlignment="Center" Margin="0,14,0,0">
-              <CheckBox x:Name="AutostartBox" Content="Start with Windows" Click="Autostart_Click"/>
-              <CheckBox x:Name="AutoUpdateBox" Content="Automatic update checks" Margin="0,8,0,0" Click="AutoUpdate_Click"
-                        ToolTip="Tells you when there is a new version. Off, Backup Labs never brings up updates: use Check for updates when you want one."/>
-              <CheckBox x:Name="AutoInstallBox" Content="Install updates automatically" Margin="0,8,0,0" Click="AutoInstall_Click"
-                        ToolTip="New versions install in the background, without asking, when nothing runs and this window is closed or minimized. Windows asks for permission once, now. Only versions signed by the maker of this one are installed."/>
-            </StackPanel>
-            <Button x:Name="FormatsButton" Style="{StaticResource Link}" Content="Theme and date format &#x25BE;" FontSize="12.5" HorizontalAlignment="Center" Margin="0,10,0,0" Click="Formats_Click"
-                    AutomationProperties.Name="Theme and date format" ToolTip="Light or dark, and how Backup Labs shows dates and times. Windows and the names of the backups stay as they are.">
-              <Button.ContextMenu><ContextMenu/></Button.ContextMenu>
-            </Button>
-            <!-- sister apps that add something here, filled by ShowWorksWith -->
-            <TextBlock x:Name="WorksWith" Foreground="{DynamicResource Dim}" FontSize="12.5" TextWrapping="Wrap" Margin="2,24,0,0"/>
+          <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <RadioButton x:Name="DrivesNav" Style="{StaticResource Nav}" GroupName="Nav" Tag="Drives" Checked="Nav_Checked">
+              <DockPanel>
+                <ContentControl x:Name="DrivesMark" DockPanel.Dock="Right" Style="{StaticResource Mark}" Visibility="Collapsed"/>
+                <TextBlock Text="Drives"/>
+              </DockPanel>
+            </RadioButton>
+            <RadioButton x:Name="CloneNav" Style="{StaticResource Nav}" GroupName="Nav" Tag="Clone" Content="Clone a drive" Checked="Nav_Checked"
+                         ToolTip="Copy a whole disk (an SD card, a USB stick, a hard disk or SSD) to an image file or onto another disk."/>
+            <RadioButton x:Name="SettingsNav" Style="{StaticResource Nav}" GroupName="Nav" Tag="Settings" Content="Settings" Checked="Nav_Checked"/>
             <Button x:Name="PizzaButton" Style="{StaticResource Pizza}" Content="&#x1F355; Buy me a pizza" HorizontalAlignment="Stretch" Margin="0,14,0,0" Click="Pizza_Click"
                     AutomationProperties.Name="Buy me a pizza" ToolTip="Optional. It goes toward code signing and a Steam listing."/>
           </StackPanel>
+          <!-- the list is as tall as its jobs, and scrolls when they need more room than there is; the button follows it -->
+          <Grid VerticalAlignment="Top">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
           <ListBox x:Name="JobList" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Backup jobs"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="JobList_SelectionChanged">
             <ListBox.ItemTemplate>
               <DataTemplate>
                 <StackPanel>
-                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                  <DockPanel>
+                    <ContentControl DockPanel.Dock="Right" Style="{StaticResource Mark}" Tag="{Binding Mark}" Margin="8,-1,0,-1"/>
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                  </DockPanel>
                   <TextBlock Text="{Binding Status}" Foreground="{DynamicResource Dim}" FontSize="12.5" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
+          <StackPanel Grid.Row="1">
+            <Button Content="New job" HorizontalAlignment="Stretch" Margin="0,10,0,0" Click="NewJob_Click"/>
+            <!-- shown when another of our apps is installed, or the job exists (ShowWorksWith) -->
+            <Button x:Name="AppsJobButton" Content="Back up our apps' data" HorizontalAlignment="Stretch" Margin="0,10,0,0" Click="AppsJob_Click" Visibility="Collapsed"
+                    ToolTip="A job for the settings and data of the Protagonist Labs apps on this PC. Covers and caches they can download again are left out."/>
+          </StackPanel>
+          </Grid>
         </DockPanel>
       </Border>
 
       <!-- ===== the selected job ===== -->
       <Grid Grid.Column="1">
-        <Grid x:Name="MainView" Margin="28,18,28,20" Grid.IsSharedSizeScope="True">
+        <Grid x:Name="JobPage" Margin="28,18,28,20">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+
+          <StackPanel x:Name="JobHead" Margin="0,0,0,18">
+            <TextBox x:Name="NameBox" Style="{StaticResource TitleBox}" AutomationProperties.Name="Job name" LostFocus="NameBox_LostFocus"/>
+            <TextBlock x:Name="Summary" Foreground="{DynamicResource Dim}" Margin="0,2,0,0" Typography.NumeralAlignment="Tabular"/>
+            <Border Style="{StaticResource SegBar}" Margin="0,14,0,0">
+              <StackPanel x:Name="TabBar" Orientation="Horizontal">
+                <RadioButton Style="{StaticResource Seg}" GroupName="Tab" Tag="Overview" Content="Overview" Checked="Tab_Checked"/>
+                <RadioButton Style="{StaticResource Seg}" GroupName="Tab" Tag="Setup" Content="Setup" Checked="Tab_Checked"/>
+                <RadioButton Style="{StaticResource Seg}" GroupName="Tab" Tag="History" Content="History" Checked="Tab_Checked"
+                             ToolTip="Every run of this job: how long it took, how much the files hold and how much the backup takes. A backup can be opened from there, to look through it and restore from it."/>
+                <RadioButton x:Name="RestoreTab" Style="{StaticResource Seg}" GroupName="Tab" Tag="Restore" Content="Restore" Checked="Tab_Checked"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- ===== overview: whether the files are safe, and the drives they are on (MainWindow.Drives.cs) ===== -->
+          <ScrollViewer x:Name="OverviewPanel" Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="Collapsed">
+            <StackPanel>
+              <Border x:Name="Banner" Style="{StaticResource CardBox}">
+                <DockPanel>
+                  <ContentControl x:Name="BannerMark" Style="{StaticResource Mark}" VerticalAlignment="Top" Margin="0,1,14,0"/>
+                  <Button x:Name="BannerButton" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="14,0,0,0" Click="Banner_Click"/>
+                  <StackPanel>
+                    <TextBlock x:Name="BannerTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="BannerText" Foreground="{DynamicResource Dim}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+              <TextBlock Text="BACKING UP FROM" Style="{StaticResource Eyebrow}" Margin="2,20,0,8"/>
+              <StackPanel x:Name="SourceDrives"/>
+              <TextBlock Text="SAVING TO" Style="{StaticResource Eyebrow}" Margin="2,10,0,8"/>
+              <Border Style="{StaticResource CardBox}">
+                <StackPanel>
+                  <DockPanel>
+                    <Button x:Name="EjectButton" DockPanel.Dock="Right" Content="Eject" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" Click="Eject_Click"
+                            ToolTipService.ShowOnDisabled="True" ToolTip="Lets go of the USB drive, so it can be unplugged safely. Not while a backup or a restore is running."/>
+                    <Button x:Name="OpenButton" DockPanel.Dock="Right" Content="Open" Margin="8,0,0,0" VerticalAlignment="Center" Click="Open_Click"/>
+                    <ContentControl x:Name="DestHead" Focusable="False"/>
+                  </DockPanel>
+                  <ContentControl x:Name="DestRoom" Focusable="False"/>
+                  <TextBlock x:Name="DestPath" Foreground="{DynamicResource Dim}" Margin="0,10,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- ===== setup: what, where to, how and when ===== -->
+          <Grid x:Name="MainView" Grid.Row="1" Grid.IsSharedSizeScope="True" Visibility="Collapsed">
+          <Grid.RowDefinitions>
             <RowDefinition Height="*" MinHeight="150"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
           </Grid.RowDefinitions>
 
-          <StackPanel>
-            <TextBox x:Name="NameBox" Style="{StaticResource TitleBox}" AutomationProperties.Name="Job name" LostFocus="NameBox_LostFocus"/>
-            <TextBlock x:Name="Summary" Foreground="{DynamicResource Dim}" Margin="0,2,0,0" Typography.NumeralAlignment="Tabular"/>
-          </StackPanel>
-
           <!-- folders -->
-          <Grid Grid.Row="1" Margin="0,18,0,0">
+          <Grid>
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto"/>
               <RowDefinition Height="*"/>
@@ -158,19 +197,16 @@
           </Grid>
 
           <!-- destination -->
-          <StackPanel Grid.Row="2" Margin="0,18,0,0">
+          <StackPanel Grid.Row="1" Margin="0,18,0,0">
             <TextBlock Text="SAVE BACKUPS TO" Style="{StaticResource Eyebrow}"/>
             <DockPanel>
-              <Button x:Name="EjectButton" DockPanel.Dock="Right" Content="Eject" Margin="8,0,0,0" Visibility="Collapsed" Click="Eject_Click"
-                      ToolTipService.ShowOnDisabled="True" ToolTip="Lets go of the USB drive, so it can be unplugged safely. Not while a backup or a restore is running."/>
-              <Button DockPanel.Dock="Right" Content="Open" Margin="8,0,0,0" Click="Open_Click"/>
               <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Click="Browse_Click"/>
               <TextBox x:Name="DestBox" AutomationProperties.Name="Destination folder" LostFocus="DestBox_LostFocus"/>
             </DockPanel>
           </StackPanel>
 
           <!-- options; they scroll when the window has no room for all of them (the constructor sets how much) -->
-          <ScrollViewer x:Name="Options" Grid.Row="3" Margin="0,18,0,0" VerticalScrollBarVisibility="Auto" Focusable="False">
+          <ScrollViewer x:Name="Options" Grid.Row="2" Margin="0,18,0,0" VerticalScrollBarVisibility="Auto" Focusable="False">
           <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" SharedSizeGroup="Labels"/>
@@ -289,20 +325,14 @@
           </Grid>
           </ScrollViewer>
 
-          <!-- footer; Keep is here, outside what scrolls, for History and Restore beside it -->
-          <StackPanel Grid.Row="4">
-            <Grid Margin="0,10,0,0">
+          <Grid Grid.Row="3" Margin="0,10,0,18">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" SharedSizeGroup="Labels"/>
                 <ColumnDefinition Width="*"/>
               </Grid.ColumnDefinitions>
               <TextBlock Text="KEEP" Style="{StaticResource Eyebrow}" VerticalAlignment="Center" Margin="2,0,18,0"/>
               <DockPanel Grid.Column="1">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
-                  <Button Content="History" Click="History_Click"
-                          ToolTip="Every run of this job: how long it took, how much the files hold and how much the backup takes. A backup can be opened from there, to look through it and restore from it."/>
-                  <Button x:Name="RestoreOpenButton" Content="Restore" Margin="10,0,0,0" Click="RestoreOpen_Click"/>
-                </StackPanel>
+                <Button x:Name="DeleteJobButton" DockPanel.Dock="Right" Content="Delete job" VerticalAlignment="Center" Margin="14,0,0,0" Click="DeleteJob_Click"/>
                 <Border Style="{StaticResource SegBar}">
                   <StackPanel x:Name="KeepBar" Orientation="Horizontal">
                     <RadioButton Style="{StaticResource Seg}" GroupName="Keep" Tag="Smart" Content="Smart"
@@ -314,26 +344,12 @@
                          AutomationProperties.Name="Number of backups to keep" LostFocus="KeepBox_LostFocus"/>
                 <TextBlock x:Name="KeepText" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="10,0,0,0"/>
               </DockPanel>
-            </Grid>
-            <Border Margin="0,20,0,0" Padding="0,16,0,0" BorderBrush="{DynamicResource Edge}" BorderThickness="0,1,0,0">
-              <StackPanel>
-                <ProgressBar x:Name="ProgressLine" Visibility="Collapsed" Margin="0,0,0,14" AutomationProperties.Name="Progress"/>
-                <DockPanel>
-                  <Button x:Name="RunButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Back up now" Click="Run_Click"/>
-                  <Button x:Name="SkipButton" DockPanel.Dock="Right" Content="Skip this one" Margin="0,0,10,0" Visibility="Collapsed" Click="Skip_Click"
-                          ToolTip="Gives up on the backup that is due and stops trying it. The next one runs at its usual time."/>
-                  <TextBlock x:Name="Status" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" Margin="0,0,14,0"
-                             TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"
-                             ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-                </DockPanel>
-              </StackPanel>
-            </Border>
-          </StackPanel>
-        </Grid>
+          </Grid>
+          </Grid>
 
-        <!-- ===== restore: replaces the job view while open; the run itself shows in the job footer ===== -->
-        <Border x:Name="RestorePanel" Visibility="Collapsed">
-          <Grid Margin="28,18,28,20">
+        <!-- ===== restore; the run itself shows in the job footer ===== -->
+        <Border x:Name="RestorePanel" Grid.Row="1" Visibility="Collapsed">
+          <Grid>
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto"/>
               <RowDefinition Height="*"/>
@@ -347,9 +363,10 @@
                   <RadioButton x:Name="FileTab" Style="{StaticResource Seg}" GroupName="RestoreMode" Content="Find a file" Checked="RestoreMode_Checked"/>
                 </StackPanel>
               </Border>
-              <StackPanel>
-                <TextBlock Text="Restore" FontSize="28" FontWeight="SemiBold"/>
-                <TextBlock x:Name="RestoreSub" Foreground="{DynamicResource Dim}" Margin="0,2,0,0"/>
+              <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+                <!-- over a backup that is no job's, in place of the job's name and tabs -->
+                <TextBlock x:Name="RestoreTitle" Text="Restore" FontSize="28" FontWeight="SemiBold" Visibility="Collapsed"/>
+                <TextBlock x:Name="RestoreSub" Foreground="{DynamicResource Dim}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
               </StackPanel>
             </DockPanel>
 
@@ -360,10 +377,7 @@
                 <RowDefinition Height="*"/>
               </Grid.RowDefinitions>
               <StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
-                  <Button Style="{StaticResource Home}" Margin="0,0,10,0" Click="Home_Click"/>
-                  <Button Content="Back" Click="RestoreBack_Click"/>
-                </StackPanel>
+                <Button x:Name="WholeBackButton" Content="Back" HorizontalAlignment="Left" Margin="0,0,0,16" Click="RestoreBack_Click"/>
                 <TextBlock Text="BACKUPS, NEWEST FIRST" Style="{StaticResource Eyebrow}"/>
               </StackPanel>
               <Border Grid.Row="1" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="10" Padding="6">
@@ -401,10 +415,7 @@
                 <TextBox x:Name="SearchBox" AutomationProperties.Name="File name contains" KeyDown="SearchBox_KeyDown"/>
               </DockPanel>
               <DockPanel Grid.Row="2" Margin="0,0,0,12">
-                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,10,0">
-                  <Button Style="{StaticResource Home}" Margin="0,0,10,0" Click="Home_Click"/>
-                  <Button Content="Back" Click="RestoreBack_Click"/>
-                </StackPanel>
+                <Button x:Name="FileBackButton" DockPanel.Dock="Left" Content="Back" Margin="0,0,10,0" Click="RestoreBack_Click"/>
                 <!-- one backup opened: the folder shown, and the way out of it -->
                 <DockPanel x:Name="BrowseRow" Visibility="Collapsed">
                   <Button x:Name="UpButton" DockPanel.Dock="Left" Content="Up" Margin="0,0,12,0" Click="Up_Click"/>
@@ -485,22 +496,15 @@
           </Grid>
         </Border>
 
-        <!-- ===== history: the job's runs, newest first; replaces the job view while open ===== -->
-        <Border x:Name="HistoryPanel" Visibility="Collapsed">
-          <Grid Margin="28,18,28,20">
+        <!-- ===== history: the job's runs, newest first ===== -->
+        <Border x:Name="HistoryPanel" Grid.Row="1" Visibility="Collapsed">
+          <Grid>
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto"/>
               <RowDefinition Height="*"/>
               <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <StackPanel>
-              <TextBlock Text="History" FontSize="28" FontWeight="SemiBold"/>
-              <TextBlock x:Name="HistorySub" Foreground="{DynamicResource Dim}" Margin="0,2,0,0" Typography.NumeralAlignment="Tabular"/>
-              <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
-                <Button Style="{StaticResource Home}" Margin="0,0,10,0" Click="Home_Click"/>
-                <Button Content="Back" Click="HistoryBack_Click"/>
-              </StackPanel>
-            </StackPanel>
+            <TextBlock x:Name="HistorySub" Foreground="{DynamicResource Dim}" Typography.NumeralAlignment="Tabular"/>
             <Border Grid.Row="1" Margin="0,12,0,0" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="10" Padding="6">
               <Grid Grid.IsSharedSizeScope="True">
                 <Grid.RowDefinitions>
@@ -574,7 +578,22 @@
           </Grid>
         </Border>
 
-        <!-- ===== clone a drive: replaces the job view while open, with its own progress bar ===== -->
+          <Border x:Name="JobFooter" Grid.Row="2" Padding="0,16,0,0" BorderBrush="{DynamicResource Edge}" BorderThickness="0,1,0,0">
+              <StackPanel>
+                <ProgressBar x:Name="ProgressLine" Visibility="Collapsed" Margin="0,0,0,14" AutomationProperties.Name="Progress"/>
+                <DockPanel>
+                  <Button x:Name="RunButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Back up now" Click="Run_Click"/>
+                  <Button x:Name="SkipButton" DockPanel.Dock="Right" Content="Skip this one" Margin="0,0,10,0" Visibility="Collapsed" Click="Skip_Click"
+                          ToolTip="Gives up on the backup that is due and stops trying it. The next one runs at its usual time."/>
+                  <TextBlock x:Name="Status" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" Margin="0,0,14,0"
+                             TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"
+                             ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                </DockPanel>
+              </StackPanel>
+          </Border>
+        </Grid>
+
+        <!-- ===== clone a drive, with its own progress bar ===== -->
         <Border x:Name="ClonePanel" Visibility="Collapsed">
           <Grid Margin="28,18,28,20">
             <Grid.RowDefinitions>
@@ -594,8 +613,6 @@
             </DockPanel>
 
             <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,20,0,0">
-              <Button Style="{StaticResource Home}" Margin="0,0,10,0" Click="Home_Click" IsEnabled="{Binding IsEnabled, ElementName=CloneBackButton}"/>
-              <Button x:Name="CloneBackButton" Content="Back" Margin="0,0,20,0" Click="CloneBack_Click"/>
               <Border Style="{StaticResource SegBar}">
                 <StackPanel x:Name="CloneModeBar" Orientation="Horizontal">
                   <RadioButton Style="{StaticResource Seg}" GroupName="CloneMode" Tag="DiskToImage" Content="Disk → image file" Checked="CloneMode_Checked"/>
@@ -697,6 +714,95 @@
             </Border>
           </Grid>
         </Border>
+
+        <!-- ===== drives: every one the jobs read from or save to ===== -->
+        <DockPanel x:Name="DrivesPanel" Margin="28,18,28,20" Visibility="Collapsed">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,18">
+            <Button x:Name="CheckDrivesButton" DockPanel.Dock="Right" Content="Check now" VerticalAlignment="Center" Click="CheckDrives_Click"/>
+            <StackPanel>
+              <TextBlock Text="Drives" FontSize="28" FontWeight="SemiBold"/>
+              <TextBlock x:Name="DrivesSub" Foreground="{DynamicResource Dim}" Margin="0,2,14,0" TextWrapping="Wrap"/>
+            </StackPanel>
+          </DockPanel>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel x:Name="DriveList"/>
+          </ScrollViewer>
+        </DockPanel>
+
+        <!-- ===== settings of the app itself ===== -->
+        <DockPanel x:Name="SettingsPanel" Margin="28,18,28,20" Visibility="Collapsed">
+          <TextBlock DockPanel.Dock="Top" Text="Settings" FontSize="28" FontWeight="SemiBold" Margin="0,0,0,18"/>
+          <!-- sister apps that add something here, filled by ShowWorksWith -->
+          <Border DockPanel.Dock="Bottom" Margin="0,18,0,0" Padding="0,16,0,0" BorderBrush="{DynamicResource Edge}" BorderThickness="0,1,0,0">
+            <TextBlock x:Name="WorksWith" Foreground="{DynamicResource Dim}" FontSize="12.5" TextWrapping="Wrap"/>
+          </Border>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel>
+              <TextBlock Text="GENERAL" Style="{StaticResource Eyebrow}"/>
+              <Border Style="{StaticResource CardBox}" Padding="18,0">
+                <StackPanel>
+                  <CheckBox x:Name="AutostartBox" Style="{StaticResource Setting}" Content="Start with Windows" Tag="Backup Labs waits by the clock, so scheduled backups run" Click="Autostart_Click" BorderThickness="0"/>
+                  <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                      <Button x:Name="FormatsButton" DockPanel.Dock="Right" Content="Change &#x25BE;" VerticalAlignment="Center" Click="Formats_Click"
+                              AutomationProperties.Name="Theme and date format" ToolTip="Light or dark, and how Backup Labs shows dates and times. Windows and the names of the backups stay as they are.">
+                        <Button.ContextMenu><ContextMenu/></Button.ContextMenu>
+                      </Button>
+                      <StackPanel>
+                        <TextBlock Text="Theme and date format"/>
+                        <TextBlock x:Name="FormatsSaid" Style="{StaticResource SettingNote}"/>
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                </StackPanel>
+              </Border>
+
+              <TextBlock Text="UPDATES" Style="{StaticResource Eyebrow}" Margin="2,20,0,8"/>
+              <Border Style="{StaticResource CardBox}" Padding="18,0">
+                <StackPanel>
+                  <CheckBox x:Name="AutoUpdateBox" Style="{StaticResource Setting}" Content="Automatic update checks" Tag="Tells you when there is a new version" Click="AutoUpdate_Click" BorderThickness="0"
+                            ToolTip="Off, Backup Labs never brings up updates: use Check for updates when you want one."/>
+                  <CheckBox x:Name="AutoInstallBox" Style="{StaticResource Setting}" Content="Install updates automatically" Tag="In the background, while this window is closed or minimized" Click="AutoInstall_Click"
+                            ToolTip="New versions install without asking, when nothing runs and this window is closed or minimized. Windows asks for permission once, now. Only versions signed by the maker of this one are installed."/>
+                  <Border x:Name="UpdateRow" Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                      <Button x:Name="UpdateCheckButton" DockPanel.Dock="Right" Content="Check for updates" Margin="8,0,0,0" VerticalAlignment="Center" Click="CheckUpdates_Click"/>
+                      <Button DockPanel.Dock="Right" Content="What's new" Margin="14,0,0,0" VerticalAlignment="Center" Click="WhatsNew_Click"/>
+                      <StackPanel>
+                        <TextBlock x:Name="UpdateTitle"/>
+                        <TextBlock x:Name="UpdateSaid" Style="{StaticResource SettingNote}" Text="Updates come from GitHub" AutomationProperties.LiveSetting="Polite"/>
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                </StackPanel>
+              </Border>
+
+              <TextBlock Text="MORE" Style="{StaticResource Eyebrow}" Margin="2,20,0,8"/>
+              <Border Style="{StaticResource CardBox}" Padding="18,0">
+                <StackPanel>
+                  <Border Style="{StaticResource SettingRow}" BorderThickness="0">
+                    <DockPanel>
+                      <Button DockPanel.Dock="Right" Content="Connect" Margin="14,0,0,0" VerticalAlignment="Center" Click="ConnectClaude_Click" AutomationProperties.Name="Connect to Claude"/>
+                      <StackPanel>
+                        <TextBlock Text="Connect to Claude"/>
+                        <TextBlock Style="{StaticResource SettingNote}" Text="Lets Claude and other AI agents see your jobs and backups, find files in them, back up now and verify. Nothing restores or deletes."/>
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                  <Border Style="{StaticResource SettingRow}">
+                    <DockPanel>
+                      <Button DockPanel.Dock="Right" Content="Open" Margin="14,0,0,0" VerticalAlignment="Center" Click="Log_Click" AutomationProperties.Name="Open the log file"/>
+                      <StackPanel>
+                        <TextBlock Text="Log file"/>
+                        <TextBlock Style="{StaticResource SettingNote}" Text="What Backup Labs did, and when"/>
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
       </Grid>
     </Grid>
   </Border>

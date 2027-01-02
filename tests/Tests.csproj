@@ -13,6 +13,7 @@
     <Compile Include="..\Updater.cs" />
     <Compile Include="..\AutoInstall.cs" />
     <Compile Include="..\Jobs.cs" />
+    <Compile Include="..\Health.cs" />
     <Compile Include="..\NetLabs.cs" />
     <Compile Include="..\Homeport.cs" />
     <Compile Include="..\Databases.cs" />

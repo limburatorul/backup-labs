@@ -10,6 +10,14 @@
   <SolidColorBrush x:Key="Dimmer" Color="#556070"/>
   <SolidColorBrush x:Key="Off" Color="#8C95A2"/>
   <SolidColorBrush x:Key="Warn" Color="#8A4B00"/>
+  <SolidColorBrush x:Key="WarnSoft" Color="#33E09A00"/>
+  <SolidColorBrush x:Key="WarnLine" Color="#80B87500"/>
+  <SolidColorBrush x:Key="WarnBar" Color="#E09A00"/>
+  <SolidColorBrush x:Key="Bad" Color="#A8201A"/>
+  <SolidColorBrush x:Key="BadSoft" Color="#24D93025"/>
+  <SolidColorBrush x:Key="BadLine" Color="#80D93025"/>
+  <SolidColorBrush x:Key="Good" Color="#17663A"/>
+  <SolidColorBrush x:Key="GoodSoft" Color="#2B1B9E4B"/>
   <SolidColorBrush x:Key="Accent" Color="#1F62D6"/>
   <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="AccentSoft" Color="#2B1F62D6"/>

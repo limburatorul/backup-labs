@@ -32,10 +32,8 @@ public partial class MainWindow
     DiskInfo? SourceDisk => (SourceDisks.SelectedItem as DiskItem)?.D;
     DiskInfo? TargetDisk => (TargetDisks.SelectedItem as DiskItem)?.D;
 
-    void CloneOpen_Click(object sender, RoutedEventArgs e)
+    void CloneOpened()
     {
-        ShowRestore(false);
-        ShowClone(true);
         if (CloneModeBar.Children.OfType<RadioButton>().All(r => r.IsChecked != true))
         {
             ((RadioButton)CloneModeBar.Children[0]).IsChecked = true;
@@ -44,14 +42,6 @@ public partial class MainWindow
         _ = RefreshDisks();
     }
 
-    void ShowClone(bool on)
-    {
-        if (!on && cloning) return; // the clone keeps its panel until it's done
-        ClonePanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        MainView.Visibility = on ? Visibility.Hidden : Visibility.Visible;
-    }
-
-    void CloneBack_Click(object sender, RoutedEventArgs e) => ShowClone(false);
     void CloneRefresh_Click(object sender, RoutedEventArgs e) => _ = RefreshDisks();
 
     async Task RefreshDisks()
@@ -191,7 +181,7 @@ public partial class MainWindow
         cloning = true;
         cts = new CancellationTokenSource();
         var token = cts.Token;
-        foreach (var c in new UIElement[] { CloneBackButton, CloneRefreshButton, CloneModeBar, SourceDisks, TargetDisks, ImageInRow, ImageOutRow, CopyRow, CloneVerify, CloneGrow, CloneOpenButton })
+        foreach (var c in new UIElement[] { CloneRefreshButton, CloneModeBar, SourceDisks, TargetDisks, ImageInRow, ImageOutRow, CopyRow, CloneVerify, CloneGrow })
             c.IsEnabled = false;
         CloneProgress.Value = 0;
         CloneProgress.Visibility = Visibility.Visible;
@@ -231,7 +221,7 @@ public partial class MainWindow
         cloneId = null;
         Spin(null);
         Refresh();
-        foreach (var c in new UIElement[] { CloneBackButton, CloneRefreshButton, CloneModeBar, SourceDisks, TargetDisks, ImageInRow, ImageOutRow, CopyRow, CloneVerify, CloneGrow, CloneOpenButton })
+        foreach (var c in new UIElement[] { CloneRefreshButton, CloneModeBar, SourceDisks, TargetDisks, ImageInRow, ImageOutRow, CopyRow, CloneVerify, CloneGrow })
             c.IsEnabled = true;
         CloneProgress.Visibility = Visibility.Collapsed;
         var status = (CloneStatus.Text, CloneStatus.Foreground, CloneNote.Text, CloneNote.Foreground);

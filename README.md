@@ -49,6 +49,14 @@ Screenshots, a comparison with other backup tools and the full guide: **[protago
   permission at each such backup.
 - **Restore** a whole backup to the original places or to another folder, **open one** and take a file or a folder
   from it, or **find one file** and bring back any of its versions. A message says how the restore ended.
+- **Overview of each job:** whether its files are backed up, the drives they are on and the drive the backups go to, with
+  the room left there and about how much the next backup may take. A warning comes when that no longer fits.
+- **Drive health:** for every drive the jobs read from or save to, what the drive says about itself (SMART, or NVMe's health
+  log), read without administrator rights when the app starts, once a day and after each backup. Unstable sectors, read errors
+  or the drive's own alarm count as "may be failing", and so does a growing number of replaced sectors; a few replaced ones
+  that don't grow are only "worth watching". You are told when a problem starts and when it gets worse. Many USB enclosures
+  and all network folders don't pass this on: for those the app says that the health isn't available. It is an early warning,
+  not a full diagnostic.
 - **Eject** a USB backup drive from the job's page, external hard disks and SSDs included, whenever
   no backup or restore is running. It says when the drive is still in use.
 - **History:** every run of a job, with when it started, how long it took, how much the files held, how much room the
@@ -109,6 +117,7 @@ whose asset ends in `setup.exe` and checks it against the SHA-256 GitHub publish
 | `Crypto.cs` | the encrypted archive stream, the saved password (DPAPI) |
 | `Program.cs` | entry point, USB drive tracking, the elevated run for open files |
 | `Databases.cs`, `DbDialog.xaml` | MySQL/MariaDB, SQL Server and PostgreSQL databases dumped before a run, or straight into its archive, and put back after a restore |
+| `Health.cs`, `MainWindow.Drives.cs` | drive health and free space; a job's Overview and the Drives page |
 | `Jobs.cs` | jobs, settings (and reading older settings files), when a job runs (`Schedule`), each job's history of runs |
 | `Ecosystem.cs` | the shared `%APPDATA%\ProtagonistLabs` folder: card, jobs file, sister apps, the apps' data job |
 | `MainWindow.xaml(.cs)` | the window, tray, scheduling, real-time watching |

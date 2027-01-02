@@ -10,6 +10,14 @@
   <SolidColorBrush x:Key="Dimmer" Color="#A3AFC0"/>
   <SolidColorBrush x:Key="Off" Color="#6B7584"/>
   <SolidColorBrush x:Key="Warn" Color="#FFC45C"/>
+  <SolidColorBrush x:Key="WarnSoft" Color="#2EFFC45C"/>
+  <SolidColorBrush x:Key="WarnLine" Color="#80FFC45C"/>
+  <SolidColorBrush x:Key="WarnBar" Color="#FFC45C"/>
+  <SolidColorBrush x:Key="Bad" Color="#FF9A92"/>
+  <SolidColorBrush x:Key="BadSoft" Color="#40E5484D"/>
+  <SolidColorBrush x:Key="BadLine" Color="#A6E5484D"/>
+  <SolidColorBrush x:Key="Good" Color="#8BE3A7"/>
+  <SolidColorBrush x:Key="GoodSoft" Color="#3330A46C"/>
   <SolidColorBrush x:Key="Accent" Color="#2E6BE6"/>
   <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="AccentSoft" Color="#2B4C8DFF"/>
@@ -78,18 +86,6 @@
   </Style>
 
   <!-- Buy me a pizza: the same red in every studio app, a lighter red on hover; Nudge.cs pulses it now and then -->
-  <!-- beside Back, in every panel that replaces the job -->
-  <Style x:Key="Home" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-    <Setter Property="Content" Value="Home"/>
-    <Setter Property="ToolTip" Value="Back to the job"/>
-    <Setter Property="ContentTemplate">
-      <Setter.Value>
-        <DataTemplate>
-          <TextBlock><Run Text="&#xE80F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"/><Run Text="  Home"/></TextBlock>
-        </DataTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
   <Style x:Key="Pizza" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
     <Setter Property="Background" Value="#D63A3A"/>
     <Setter Property="Foreground" Value="White"/>
@@ -107,6 +103,138 @@
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#E54848"/><Setter TargetName="b" Property="BorderBrush" Value="#E54848"/></Trigger>
             <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Background" Value="#BF3030"/><Setter TargetName="b" Property="BorderBrush" Value="#BF3030"/></Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="focus" Property="Visibility" Value="Visible"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- the sidebar's pages that aren't a job's: a row like the jobs above them -->
+  <Style x:Key="Nav" TargetType="RadioButton">
+    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <Border x:Name="b" CornerRadius="6" Padding="10,7" Margin="0,1" BorderThickness="1" Background="Transparent" BorderBrush="Transparent">
+            <ContentPresenter/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource RowHover}"/></Trigger>
+            <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource AccentSoft}"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource AccentLine}"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- how something is, by its Tag: Good, Watch, Bad or Unknown, each with its own sign and not only its colour; nothing for any other -->
+  <Style x:Key="Mark" TargetType="ContentControl">
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ContentControl">
+          <Border x:Name="b" Width="20" Height="20" CornerRadius="10" Background="{DynamicResource Control}">
+            <Path x:Name="p" Data="M0,0 H7" Stroke="{DynamicResource Dim}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Tag" Value=""><Setter TargetName="b" Property="Visibility" Value="Collapsed"/></Trigger>
+            <Trigger Property="Tag" Value="Good">
+              <Setter TargetName="b" Property="Background" Value="{DynamicResource GoodSoft}"/>
+              <Setter TargetName="p" Property="Stroke" Value="{DynamicResource Good}"/>
+              <Setter TargetName="p" Property="Data" Value="M0,3.5 L3,6.5 L8.5,0"/>
+              <Setter Property="AutomationProperties.Name" Value="Good"/>
+            </Trigger>
+            <Trigger Property="Tag" Value="Watch">
+              <Setter TargetName="b" Property="Background" Value="{DynamicResource WarnSoft}"/>
+              <Setter TargetName="p" Property="Stroke" Value="{DynamicResource Warn}"/>
+              <Setter TargetName="p" Property="Data" Value="M1,0 V5 M1,8.4 V8.5"/>
+              <Setter Property="AutomationProperties.Name" Value="Warning"/>
+            </Trigger>
+            <Trigger Property="Tag" Value="Bad">
+              <Setter TargetName="b" Property="Background" Value="{DynamicResource BadSoft}"/>
+              <Setter TargetName="p" Property="Stroke" Value="{DynamicResource Bad}"/>
+              <Setter TargetName="p" Property="Data" Value="M0,0 L7,7 M7,0 L0,7"/>
+              <Setter Property="AutomationProperties.Name" Value="Serious problem"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="CardBox" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource Panel}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="10"/>
+    <Setter Property="Padding" Value="18,14"/>
+  </Style>
+
+  <!-- the room on a drive; its Foreground is the part in use -->
+  <Style x:Key="Room" TargetType="ProgressBar">
+    <Setter Property="Height" Value="8"/>
+    <Setter Property="Maximum" Value="1"/>
+    <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ProgressBar">
+          <Grid>
+            <Border x:Name="PART_Track" CornerRadius="4" Background="{DynamicResource Rail}"/>
+            <Border x:Name="PART_Indicator" CornerRadius="4" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left"/>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- a row of Settings: what it is, a note under it, and at the right its button or, in Setting, a box to tick (the note is its Tag) -->
+  <Style x:Key="SettingNote" TargetType="TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource Dim}"/>
+    <Setter Property="FontSize" Value="12.5"/>
+    <Setter Property="Margin" Value="0,2,0,0"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <Style x:Key="SettingRow" TargetType="Border">
+    <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
+    <Setter Property="BorderThickness" Value="0,1,0,0"/>
+    <Setter Property="Padding" Value="0,11"/>
+  </Style>
+  <Style x:Key="Setting" TargetType="CheckBox">
+    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
+    <Setter Property="BorderThickness" Value="0,1,0,0"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="AutomationProperties.HelpText" Value="{Binding Tag, RelativeSource={RelativeSource Self}}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="CheckBox">
+          <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Background="Transparent" Padding="0,11">
+            <DockPanel x:Name="row">
+              <Border x:Name="box" DockPanel.Dock="Right" Width="18" Height="18" CornerRadius="5" BorderThickness="1" VerticalAlignment="Center" Margin="14,0,0,0"
+                      BorderBrush="{DynamicResource EdgeBright}" Background="{DynamicResource Field}">
+                <Path x:Name="tick" Data="M3.5,8.5 L6.8,11.8 L12.8,4.8" Stroke="{DynamicResource OnAccent}" StrokeThickness="2" Visibility="Collapsed"/>
+              </Border>
+              <StackPanel>
+                <ContentPresenter/>
+                <TextBlock Style="{StaticResource SettingNote}" Text="{TemplateBinding Tag}"/>
+              </StackPanel>
+            </DockPanel>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="box" Property="Background" Value="{DynamicResource Accent}"/>
+              <Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+              <Setter TargetName="tick" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource Text}"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="row" Property="Opacity" Value="0.45"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -132,6 +260,7 @@
               <Setter Property="Foreground" Value="{DynamicResource Text}"/>
             </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>

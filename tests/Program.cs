@@ -1085,6 +1085,67 @@ else
     finally { Pg("pg_ctl.exe", "-D", data, "-m", "immediate", "-w", "stop"); }
 }
 
+// ---- drive health and room ----
+{
+    static byte[] Smart(params (int Id, int Now, long Raw)[] all)
+    {
+        var d = new byte[512];
+        for (var i = 0; i < all.Length; i++)
+        {
+            d[2 + i * 12] = (byte)all[i].Id;
+            d[5 + i * 12] = (byte)all[i].Now;
+            BitConverter.GetBytes(all[i].Raw).AsSpan(0, 6).CopyTo(d.AsSpan(7 + i * 12));
+        }
+        return d;
+    }
+    static byte[] Log(int warning, int used, long errors)
+    {
+        var d = new byte[512];
+        d[0] = (byte)warning; d[1] = 312 & 0xFF; d[2] = 312 >> 8; d[3] = 100; d[5] = (byte)used;
+        BitConverter.GetBytes(16288L).CopyTo(d, 128);
+        BitConverter.GetBytes(errors).CopyTo(d, 160);
+        return d;
+    }
+    var fine = Health.Sata(Smart((5, 100, 0), (9, 86, 12425), (194, 36, 68719476772), (197, 100, 0), (198, 100, 0)), false, false);
+    Check(fine.Level == Level.Good && fine.Said == "Healthy · no bad sectors · 36 °C", "a good hard disk: " + fine.Said);
+    var bad = Health.Sata(Smart((5, 100, 8), (194, 34, 34), (197, 100, 16), (198, 100, 16)), false, false);
+    Check(bad.Level == Level.Bad && bad.Said == "May be failing · 16 unstable sectors · 8 replaced" && bad.Trouble == 16, "unstable sectors are serious, and counted once: " + bad.Said);
+    var few = Health.Sata(Smart((5, 100, 8), (197, 100, 0)), false, false);
+    Check(few.Level == Level.Watch && few.Said == "Worth watching · 8 replaced sectors", "replaced sectors alone are only worth watching: " + few.Said);
+    Check(Health.Sata(Smart((5, 100, 0)), true, false).Level == Level.Bad, "the drive's own warning is serious");
+    Check(Health.Sata(new byte[512], false, false).Level == Level.Unknown, "a drive that answers nothing is unknown, not healthy");
+    var ssd = Health.Sata(Smart((5, 100, 0), (177, 81, 1362), (190, 68, 32)), false, true);
+    Check(ssd.Level == Level.Good && ssd.Said == "Healthy · 81% life left · 32 °C", "an SSD says its life left: " + ssd.Said);
+    var nvme = Health.Nvme(Log(0, 12, 0));
+    Check(nvme.Level == Level.Good && nvme.Said == "Healthy · 88% life left · 39 °C", "an NVMe SSD: " + nvme.Said);
+    Check(Health.Nvme(Log(2, 12, 0)).Level == Level.Good && Health.Nvme(Log(8, 12, 0)).Level == Level.Bad && Health.Nvme(Log(0, 12, 3)).Level == Level.Bad && Health.Nvme(Log(0, 130, 0)) is { Level: Level.Watch, Said: "Worth watching · 0% life left · 39 °C" or "Worth watching · 0% life left" },
+        "NVMe: hot is not failing, read-only and read errors are, worn out is worth watching");
+
+    var seen = new DriveSeen();
+    var today = new DateTime(2027, 1, 2);
+    Check(few.Since(seen, today).Level == Level.Watch && few.Since(seen, today.AddDays(1)).Level == Level.Watch, "replaced sectors that don't grow stay worth watching");
+    var more = few with { Replaced = 9 };
+    Check(more.Since(seen, today.AddDays(2)).Level == Level.Bad && more.Since(seen, today.AddDays(20)).Level == Level.Bad && more.Since(seen, today.AddDays(40)).Level == Level.Watch, "growing ones are serious, for a month");
+    seen = new DriveSeen();
+    Check(few.News(seen) && !few.News(seen) && bad.News(seen) && !bad.News(seen) && !Health.Unknown.News(seen) && !bad.News(seen) && (bad with { Trouble = 17 }).News(seen) && !fine.News(seen) && bad.News(seen),
+        "a warning is said when it starts and when it gets worse, not at each check");
+
+    var j = new Job { Format = "Folders" };
+    RunEntry Made(long written, string problem = "") => new(today, 1, 1, written, written, problem);
+    Check(DriveState.Next(j) == null, "no run to go by, no estimate");
+    j.Ran(Made(1000)); Check(DriveState.Next(j) == 1000, "one run is all there is to go by");
+    j.Ran(Made(10)); j.Ran(Made(30)); j.Ran(Made(0, "Cancelled")); j.Ran(Made(20, "1 skipped"));
+    Check(DriveState.Next(j) == 30, "a folders job's first, full run doesn't count once there are others");
+    j.Format = "Zip"; Check(DriveState.Next(j) == 1000, "archives are each full, so there it does");
+    var drive = new DriveState("E:\\", "E:", "USB drive", "", fine, 500L << 30, 4000L << 30);
+    Check(drive.Short(30L << 30) == null && drive.Short(null) == null && drive.Short(600L << 30) == "The next backup may not fit"
+          && (drive with { Free = 19L << 30 }).Short(1) == "Running out of space" && (drive with { Free = 0, Size = 0 }).Short(1) == null, "too little room is told, a drive that is away isn't");
+    Check(DriveState.RootOf(@"D:\Ana\x") == @"D:\" && DriveState.RootOf(@"\\nas\share\x") == @"\\nas\share\" && DriveState.RootOf("") == null, "the drive or share of a path");
+    var mine = DriveState.Read(Path.GetPathRoot(root)!);
+    Check(mine.Here && mine.Free < mine.Size, $"this PC's own drive is read: {mine.Kind}, {mine.Health.Said}");
+    Check(!DriveState.Read(@"\\localhost\no-such-share\").Here, "a share that isn't there is not connected");
+}
+
 foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
 Directory.Delete(root, true);
 Console.WriteLine(failures == 0 ? "all passed" : $"{failures} failed");

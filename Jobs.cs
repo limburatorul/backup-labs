@@ -43,6 +43,7 @@ public sealed class Job
     public string LastResult { get; set; } = "";
     public string LastBackup { get; set; } = "";      // the file or folder name of the last good one: tells the drive when its volume id changed
     public List<RunEntry> History { get; set; } = new(); // oldest first, the last HistoryKept runs
+    public bool ToldShort { get; set; }               // already said that its backup drive is short of room
     public const int HistoryKept = 300;               // a daily job's ten months; the settings file holds them, so not more
 
     public void Ran(RunEntry run)
@@ -60,6 +61,9 @@ public sealed class Job
     [JsonIgnore] public DateTime ChangedAt;           // last change the real-time watcher saw
     [JsonIgnore] public DateTime StartedAt;
     [JsonIgnore] public string Status { get; set; } = "";
+    [JsonIgnore] public string Mark { get; set; } = ""; // Watch or Bad: one of its drives has a problem
+    // what a screen reader says for the job in the list
+    public override string ToString() => $"{Name}, {Status}" + (Mark == "Bad" ? ", a drive may be failing" : Mark == "Watch" ? ", a drive needs a look" : "");
 
     public string? PlainPassword() => Password == "" ? null : Crypto.Unprotect(Password);
 
@@ -102,6 +106,7 @@ public sealed class AppSettings
     public List<HomeLink> Homes { get; set; } = new(); // the Net Labs Home servers jobs back up (NetLabs.cs)
     public List<HomeLink> Homeports { get; set; } = new(); // the Homeport servers whose apps jobs back up (Homeport.cs)
     public List<DbLink> Databases { get; set; } = new(); // the database servers jobs back up (Databases.cs)
+    public List<DriveSeen> Drives { get; set; } = new(); // what the last check found on each drive (Health.cs)
     public double[]? Window { get; set; }             // the window's left, top, width, height when last closed (not maximized)
     public bool Maximized { get; set; }
     public double[]? UpdateWindow { get; set; }       // the left and top the update window was last moved to

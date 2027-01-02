@@ -70,6 +70,7 @@ public partial class MainWindow : Window
         }
         PlaceWindow();
         VersionText.Text = "  v" + Updater.Current;
+        UpdateTitle.Text = "Version " + Updater.Current;
         Ecosystem.WriteCard(Updater.Current.ToString());
         Ecosystem.WriteJobs(app.Jobs.Select(j => j.Shared())); // a PC where they were never shared yet
         ShowWorksWith();
@@ -93,7 +94,12 @@ public partial class MainWindow : Window
         if (firstRun && !Ecosystem.Packaged) { AutostartBox.IsChecked = true; Store.Save(app); }
         if (AutostartBox.IsChecked == true) SetAutostart(true); // the exe may have moved since
         ShowUpdateChoice();
-        if (Ecosystem.Packaged) AutoUpdateBox.Visibility = AutoInstallBox.Visibility = Visibility.Collapsed; // the Microsoft Store updates that copy
+        if (Ecosystem.Packaged) // the Microsoft Store updates that copy
+        {
+            AutoUpdateBox.Visibility = AutoInstallBox.Visibility = Visibility.Collapsed;
+            UpdateRow.BorderThickness = default;
+            UpdateSaid.Text = "The Microsoft Store keeps it up to date";
+        }
         Bind(FormatBar, v => { job.Format = v; });
         // the dumps keep the level they had: the two rows are chosen apart from here on
         Bind(CompressionPanel, v => { job.DumpLevel ??= job.Dumps; job.Compression = Enum.Parse<CompressionLevel>(v); });
@@ -103,8 +109,7 @@ public partial class MainWindow : Window
         MainView.LayoutUpdated += (_, _) =>
         {
             var rows = MainView.RowDefinitions;
-            var room = ((FrameworkElement)MainView.Parent).ActualHeight - MainView.Margin.Top - MainView.Margin.Bottom
-                - rows[0].ActualHeight - rows[1].MinHeight - rows[2].ActualHeight - rows[4].ActualHeight - Options.Margin.Top;
+            var room = JobPage.RowDefinitions[1].ActualHeight - rows[0].MinHeight - rows[1].ActualHeight - rows[3].ActualHeight - Options.Margin.Top;
             if (room > 0 && Math.Abs(Options.MaxHeight - room) > 0.5) Options.MaxHeight = room;
         };
         FillFormats();
@@ -120,7 +125,7 @@ public partial class MainWindow : Window
         UpdateJobStatuses();
         Watch();
 
-        timer.Tick += (_, _) => { Pump(); Refresh(); };
+        timer.Tick += (_, _) => { Pump(); Refresh(); if (DateTime.Now - drivesChecked > TimeSpan.FromDays(1)) _ = CheckDrives(); };
         timer.Start();
         StartUpdateChecks();
         ThreadPool.RegisterWaitForSingleObject(show, (_, _) => Dispatcher.Invoke(() =>
@@ -130,7 +135,7 @@ public partial class MainWindow : Window
             NewJobFor(items);
         }), null, -1, false);
         SourceInitialized += (_, _) => Glass(this);
-        IsVisibleChanged += (_, e) => { if ((bool)e.NewValue) Dispatcher.BeginInvoke(FitToScreen); MarkOpen(); if (IsVisible) ShowUpdateChoice(); };
+        IsVisibleChanged += (_, e) => { if ((bool)e.NewValue) Dispatcher.BeginInvoke(FitToScreen); MarkOpen(); if (IsVisible) { ShowUpdateChoice(); if (DateTime.Now - drivesChecked > TimeSpan.FromMinutes(10)) _ = CheckDrives(); } };
         StateChanged += (_, _) => MarkOpen();
         Closing += (_, e) => { KeepPlacement(); if (!exiting) { e.Cancel = true; Hide(); GoHome(); } }; // opened again, it starts from the job
         // a window handle even while hidden in the tray, to hear about drives being plugged in
@@ -175,14 +180,16 @@ public partial class MainWindow : Window
         PasswordAgain.Clear();
         loading = false;
         Refresh();
+        ShowDrives();
         ShowEject();
     }
 
     void JobList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (JobList.SelectedItem is not Job j) return;
+        if (showing) return; // Show marks the job on its pages
         job = j;
-        ShowRestore(false);
+        if (page == "Setup") Show(page); else GoHome();
         ShowJob();
     }
 
@@ -205,6 +212,8 @@ public partial class MainWindow : Window
         KeepText.Text = job.SmartKeep ? "All from the last 24 h, one a day for a month, one a week for a year." : "backups";
         DeleteJobButton.IsEnabled = app.Jobs.Count > 1 && running != job;
         EjectButton.IsEnabled = cts == null;
+
+        ShowBanner();
 
         var timed = job.IntervalHours is 24 or 168;
         WhenRow.Visibility = timed ? Visibility.Visible : Visibility.Collapsed;
@@ -242,6 +251,7 @@ public partial class MainWindow : Window
                 : Problem(j) is string p ? p
                 : j.LastRun is DateTime l ? $"{Times.Show(l)} · {(j.LastResult.StartsWith("Failed") ? "failed" : j.LastResult.StartsWith("Cancelled") ? "cancelled" : j.LastResult.Contains("skipped") ? "files skipped" : "successful")}"
                 : "Not backed up yet";
+        MarkDrives();
         SortJobs();
         SortButton.Visibility = app.Jobs.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -316,6 +326,7 @@ public partial class MainWindow : Window
                 loading = false;
                 UpdateJobStatuses();
                 Refresh();
+                ShowDrives();
                 SnapshotList.Items.Refresh();
                 VersionList.Items.Refresh();
                 HistoryList.Items.Refresh();
@@ -337,6 +348,7 @@ public partial class MainWindow : Window
         Times.Use(app.DateFormat, app.TimeFormat);
         foreach (var m in FormatsButton.ContextMenu.Items.OfType<MenuItem>())
             m.IsChecked = ((string, string))m.Tag is var (part, value) && value == (part == "theme" ? app.Theme : part == "day" ? app.DateFormat : app.TimeFormat);
+        FormatsSaid.Text = $"{(app.Theme == "" ? "Matches Windows" : app.Theme)}  ·  {Times.Show(DateTime.Now)}";
         HalfBar.Visibility = Times.TwelveHour ? Visibility.Visible : Visibility.Collapsed;
         AmButton.Content = Times.Format.AMDesignator;
         PmButton.Content = Times.Format.PMDesignator;
@@ -394,8 +406,7 @@ public partial class MainWindow : Window
         if (list.LastOrDefault(l => l.StartsWith("job:")) is string ask && app.Jobs.FirstOrDefault(x => x.Id == ask[4..]) is Job asked)
         {
             job = asked;
-            JobList.SelectedItem = asked;
-            ShowRestore(false);
+            GoHome();
             ShowJob();
             ShowWindow();
         }
@@ -441,9 +452,8 @@ public partial class MainWindow : Window
         Save();
         Watch();
         job = j;
-        JobList.SelectedItem = j; // says nothing when it was selected already, hence the two calls below
+        Show("Setup");
         JobList.ScrollIntoView(j);
-        ShowRestore(false);
         ShowJob();
         ShowWindow();
         DestBox.Focus();
@@ -475,6 +485,7 @@ public partial class MainWindow : Window
         Save();
         Watch();
         JobList.SelectedItem = JobList.Items[0];
+        GoHome();
     }
 
     void Add_Click(object sender, RoutedEventArgs e)
@@ -498,6 +509,7 @@ public partial class MainWindow : Window
         Save();
         Watch();
         Refresh();
+        ShowDrives();
     }
 
     void NetLabs_Click(object sender, RoutedEventArgs e)
@@ -669,6 +681,7 @@ public partial class MainWindow : Window
         Save();
         Watch();
         Refresh();
+        ShowDrives();
     }
 
     void SourceList_SelectionChanged(object sender, SelectionChangedEventArgs e) => RemoveButton.IsEnabled = SourceList.SelectedItems.Count > 0;
@@ -692,6 +705,7 @@ public partial class MainWindow : Window
         Edited(job);
         Save();
         Refresh();
+        ShowDrives();
         ShowEject();
     }
 
@@ -708,7 +722,7 @@ public partial class MainWindow : Window
         if (cts != null) return;
         var dest = job.Destination;
         var root = Path.GetPathRoot(dest)!.TrimEnd('\\');
-        var backedUp = job.LastRun != null && !job.LastResult.StartsWith("Failed") && !job.LastResult.StartsWith("Cancelled") && !job.LastResult.Contains("skipped");
+        var backedUp = Backed(job);
         cts = new CancellationTokenSource(); // no backup starts meanwhile
         RunButton.IsEnabled = false;
         Refresh();
@@ -984,7 +998,7 @@ public partial class MainWindow : Window
             later.Tick += (_, _) => { later.Stop(); if (!cloning) _ = RefreshDisks(); };
             later.Start();
         }
-        if (msg == WM_DEVICECHANGE && (int)wParam is DBT_DEVICEARRIVAL or DBT_DEVICEREMOVECOMPLETE) ShowEject();
+        if (msg == WM_DEVICECHANGE && (int)wParam is DBT_DEVICEARRIVAL or DBT_DEVICEREMOVECOMPLETE) { ShowEject(); _ = CheckDrives(); }
         if (msg == WM_DEVICECHANGE && (int)wParam == DBT_DEVICEARRIVAL && lParam != IntPtr.Zero && Marshal.ReadInt32(lParam, 4) == DBT_DEVTYP_VOLUME)
         {
             var settle = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) }; // let Windows finish mounting it
@@ -1018,7 +1032,7 @@ public partial class MainWindow : Window
         running = j;
         cts = new CancellationTokenSource();
         RunButton.Content = "Cancel";
-        RestoreOpenButton.IsEnabled = false;
+        RestoreTab.IsEnabled = false;
         ProgressLine.Value = 0;
         ProgressLine.Visibility = Visibility.Visible;
         Status.SetResourceReference(TextBlock.ForegroundProperty, "Dim");
@@ -1044,7 +1058,7 @@ public partial class MainWindow : Window
         cts = null;
         running = null;
         RunButton.Content = "Back up now";
-        RestoreOpenButton.IsEnabled = true;
+        RestoreTab.IsEnabled = true;
         ProgressLine.Visibility = Visibility.Collapsed;
         Spin(null);
         UpdateJobStatuses();
@@ -1135,7 +1149,8 @@ public partial class MainWindow : Window
         j.Ran(new RunEntry(j.StartedAt, (int)Stopwatch.GetElapsedTime(began).TotalSeconds, files, read, written, problem ?? j.LastResult));
         Save();
         EndJob();
-        if (j == job && HistoryPanel.Visibility == Visibility.Visible) ShowHistory();
+        if (j == job && page == "History") ShowHistory();
+        _ = CheckDrives(); // it is awake now, and has less room
         Pump(); // another job may have come due meanwhile
     }
 
@@ -1277,7 +1292,7 @@ public partial class MainWindow : Window
     {
         opened = null;
         var list = Engine.Snapshots(job.Destination).Select(p => new Snapshot(p)).Reverse().ToList();
-        ShowSnapshots(list, $"{job.Name}  ·  {list.Count} backup{(list.Count == 1 ? "" : "s")} in {job.Destination}", "No backups in the destination yet.");
+        ShowSnapshots(list, $"{list.Count} backup{(list.Count == 1 ? "" : "s")} in {job.Destination}", "No backups in the destination yet.");
     }
 
     void OpenBackup(string file)
@@ -1285,7 +1300,7 @@ public partial class MainWindow : Window
         opened = file;
         opener = app.Jobs.OrderBy(j => j != job).FirstOrDefault(j => Path.IsPathFullyQualified(j.Destination) // the job shown first: two may share a destination
             && Engine.Snapshots(j.Destination).Any(s => string.Equals(Path.GetFullPath(s), file, StringComparison.OrdinalIgnoreCase)));
-        if (opener != null && opener != job) { job = opener; JobList.SelectedItem = opener; ShowJob(); }
+        if (opener != null && opener != job) { job = opener; ShowJob(); }
         var list = new List<Snapshot>();
         string? problem = null;
         try
@@ -1327,7 +1342,8 @@ public partial class MainWindow : Window
         TargetOriginal.Visibility = original ? Visibility.Visible : Visibility.Collapsed;
         (original ? TargetOriginal : TargetFolder).IsChecked = true;
         Target_Checked(this, new RoutedEventArgs());
-        ShowRestore(true);
+        WholeBackButton.Visibility = FileBackButton.Visibility = opened == null ? Visibility.Collapsed : Visibility.Visible;
+        Show("Restore");
     }
 
     List<string> Shown()
@@ -1341,12 +1357,53 @@ public partial class MainWindow : Window
     // the opened backup's typed password, else the job's saved one
     string? RestorePassword() => opened != null && OpenPassword.Password != "" ? OpenPassword.Password : (opened == null ? job : opener)?.PlainPassword();
 
-    void ShowRestore(bool on)
+    // ---- the pages: a job's tabs, and the app's own ----
+
+    string page = "";   // a tab's or a sidebar row's Tag
+    bool showing;       // Show checks the buttons itself
+
+    void Show(string to)
     {
-        HistoryPanel.Visibility = Visibility.Collapsed;
-        RestorePanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        if (!cloning) ClonePanel.Visibility = Visibility.Collapsed; // a running clone keeps its panel
-        MainView.Visibility = on || cloning ? Visibility.Hidden : Visibility.Visible;
+        if (cloning) to = "Clone"; // a running clone keeps its page until it's done
+        page = to;
+        static void On(UIElement part, bool on) => part.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        var ofJob = to is "Overview" or "Setup" or "History" or "Restore";
+        var alone = to == "Restore" && opened != null && opener == null; // a backup that is no job's
+        On(JobPage, ofJob);
+        On(JobHead, !alone);
+        On(RestoreTitle, alone);
+        On(OverviewPanel, to == "Overview");
+        On(MainView, to == "Setup");
+        On(HistoryPanel, to == "History");
+        On(RestorePanel, to == "Restore");
+        On(JobFooter, to is "Overview" or "Setup");
+        On(ClonePanel, to == "Clone");
+        On(DrivesPanel, to == "Drives");
+        On(SettingsPanel, to == "Settings");
+        showing = true;
+        foreach (RadioButton r in TabBar.Children) r.IsChecked = (string)r.Tag == to;
+        foreach (var r in new[] { DrivesNav, CloneNav, SettingsNav }) r.IsChecked = (string)r.Tag == to;
+        JobList.SelectedItem = ofJob && !alone ? job : null;
+        showing = false;
+    }
+
+    void Tab_Checked(object sender, RoutedEventArgs e)
+    {
+        if (showing) return;
+        switch ((string)((RadioButton)sender).Tag)
+        {
+            case "History": History_Click(sender, e); break;
+            case "Restore": RestoreOpen_Click(sender, e); break;
+            case var tab: Show(tab); break;
+        }
+    }
+
+    void Nav_Checked(object sender, RoutedEventArgs e)
+    {
+        if (showing) return;
+        Show((string)((RadioButton)sender).Tag);
+        if (page == "Clone" && !cloning) CloneOpened();
+        if (page == "Drives") _ = CheckDrives();
     }
 
     void RestoreMode_Checked(object sender, RoutedEventArgs e)
@@ -1567,14 +1624,8 @@ public partial class MainWindow : Window
 
     void RestoreBack_Click(object sender, RoutedEventArgs e) => (back ?? GoHome)();
 
-    void Home_Click(object sender, RoutedEventArgs e) => GoHome();
-
-    /// Back to the job, from any panel; a running clone keeps its own.
-    void GoHome()
-    {
-        ShowRestore(false);
-        ShowClone(false);
-    }
+    /// To the job: how it is, or its setup while that isn't finished.
+    void GoHome() => Show(job.Sources.Count == 0 || job.Destination == "" ? "Setup" : "Overview");
 
     // ---- history: what each run of the job took and made ----
 
@@ -1595,16 +1646,14 @@ public partial class MainWindow : Window
 
     void History_Click(object sender, RoutedEventArgs e)
     {
-        ShowRestore(false);
         ShowHistory();
-        HistoryPanel.Visibility = Visibility.Visible;
-        MainView.Visibility = Visibility.Hidden;
+        Show("History");
     }
 
     void ShowHistory()
     {
         var done = job.History.Where(r => r.Problem != "Cancelled" && !r.Problem.StartsWith("Failed")).ToList();
-        HistorySub.Text = job.Name + (job.History.Count == 0 ? "" : $"  ·  {job.History.Count:N0} run{(job.History.Count == 1 ? "" : "s")}, {done.Count:N0} finished")
+        HistorySub.Text = (job.History.Count == 0 ? "" : $"{job.History.Count:N0} run{(job.History.Count == 1 ? "" : "s")}, {done.Count:N0} finished")
             + (done.Count == 0 ? "" : $"  ·  {Times.Span((int)done.Average(r => r.Seconds))} on average");
         var backups = Engine.Snapshots(job.Destination);
         HistoryList.ItemsSource = job.History.AsEnumerable().Reverse().Select(r => new HistoryRow(r, Engine.BackupOf(backups, r.Started, r.Seconds))).ToList();
@@ -1655,8 +1704,6 @@ public partial class MainWindow : Window
 
     void HistoryList_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { HistoryOpen_Click(sender, e); e.Handled = true; } }
 
-    void HistoryBack_Click(object sender, RoutedEventArgs e) => ShowRestore(false);
-
     async void RestoreStart_Click(object sender, RoutedEventArgs e)
     {
         if (cts != null) { RestoreStatus.Text = "A backup or a restore is running. Restore when it ends."; return; }
@@ -1673,7 +1720,7 @@ public partial class MainWindow : Window
             {   // a folder goes the way a whole backup does: it can be long, so it runs in the job's footer
                 var from = new Snapshot(item.V.Snapshot);
                 if (into == null && !Ask.Yes(this, "Restore", $"Overwrite changed files in {item.V.OriginalPath} with the versions from {from.Label}?", warning: true)) return;
-                ShowRestore(false);
+                Show("Overview"); // its progress shows there
                 _ = RestoreAsync(opener ?? new Job { Name = from.Name }, from, into, from.Encrypted ? RestorePassword() : null, item.V.Rel);
                 return;
             }
@@ -1706,7 +1753,7 @@ public partial class MainWindow : Window
             if (cts != null) { RestoreStatus.Text = "A backup started meanwhile: restore when it ends."; return; }
         }
         if (into == null && !Ask.Yes(this, "Restore", $"Overwrite changed files in their original locations with the versions from {snap.Label}?", warning: true)) return;
-        ShowRestore(false);
+        Show("Overview"); // its progress shows there
         // a backup from anywhere has no job: a stand-in named after the file carries the restore and its log lines
         _ = RestoreAsync(opened == null ? job : opener ?? new Job { Name = snap.Name }, snap, into, password);
     }
@@ -1880,16 +1927,9 @@ public partial class MainWindow : Window
     async void CheckUpdates_Click(object sender, RoutedEventArgs e)
     {
         UpdateCheckButton.IsEnabled = false;
-        UpdateCheckButton.Content = "Checking…";
-        var answer = await CheckForUpdate(manual: true);
+        UpdateSaid.Text = "Checking…";
+        UpdateSaid.Text = await CheckForUpdate(manual: true) ?? "A new version is out";
         UpdateCheckButton.IsEnabled = true;
-        // the sidebar is narrow: a failure is said short on the button, in full in its tooltip
-        UpdateCheckButton.Content = answer == Updater.CheckFailed ? "Couldn't check, try later" : answer ?? "Check for updates";
-        UpdateCheckButton.ToolTip = answer == Updater.CheckFailed ? answer : null;
-        if (answer == null) return;
-        var back = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
-        back.Tick += (_, _) => { back.Stop(); UpdateCheckButton.Content = "Check for updates"; UpdateCheckButton.ToolTip = null; };
-        back.Start();
     }
 
     // ---- window and tray ----

@@ -2,6 +2,16 @@
 # "## version | yyyy-MM-dd | title", then the release's lines: "**Heading**", "- point", or a plain paragraph.
 # A release's picture is WhatsNew\<x.y>.jpg; without one it shows its month's, WhatsNew\m<MM>.jpg, which must exist.
 
+## 1.21.0 | 2027-01-02 | Drive health, free space, and a new layout
+**Drives**
+- Backup Labs now checks the drives your jobs read from and save to. Red means a drive may be failing: it has unstable sectors or read errors, reports that it is failing, or keeps replacing sectors. Yellow means it is worth watching. You get a message when a problem starts and when it gets worse.
+- A yellow warning also comes when the backup drive runs low on space, or when the next backup may not fit, going by the last ones.
+- Many USB enclosures and all network folders don't report their health. Backup Labs then says it isn't available. This is an early warning, not a full diagnostic.
+**Layout**
+- A job has four tabs: Overview, Setup, History and Restore. Overview says whether your files are backed up, how the drives are and how much space is left. Open and Eject are there too. The tabs replace the Home button.
+- Drives lists every drive your jobs use. It is in the sidebar, with Clone a drive and Settings.
+- Start with Windows, the theme, updates, Connect to Claude and the log file moved from the sidebar to Settings. Delete job is now on the job's Setup tab.
+
 ## 1.20.1 | 2027-01-02 | Update notices you can see
 - Fixed: the window that tells you about a new version could open behind the program you were using, so it was easy to miss. It now opens on top of other windows, until you click it.
 - With **Install updates automatically** on, nothing installs while the Backup Labs window is open. You are now told about a new version in that case. With the window closed or minimized, updates still install by themselves, without a notice.
