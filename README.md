@@ -4,7 +4,7 @@ Backups for Windows that you set up once and stop thinking about. Pick any folde
 pick where the backups go, and Backup Labs keeps them, on a schedule, when files change, or when you
 plug in the backup drive.
 
-**[Download the installer](https://github.com/limburatorul/backup-labs/releases/latest)** — Windows 10/11, x64. Installs for every user in `C:\Program Files\ProtagonistLabs\Backup Labs` (installing and updating ask for admin rights once). The app updates itself.
+**[Download the installer](https://github.com/limburatorul/backup-labs/releases/latest)** — Windows 11, x64. Installs for every user in `C:\Program Files\ProtagonistLabs\Backup Labs` (installing and updating ask for admin rights once). The app updates itself.
 Screenshots, a comparison with other backup tools and the full guide: **[protagonistlabs.app/backuplabs](https://protagonistlabs.app/backuplabs/?utm_source=github&utm_medium=readme&utm_campaign=backuplabs)**.
 
 ## What it does
